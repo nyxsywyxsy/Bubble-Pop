@@ -1,896 +1,2185 @@
+
 # Plan: Bubble Pop
+
+## Final Development Phase — Post Playtest 2
 
 ## Project
 
-Bubble Pop is a collaborative, phone-based experience that explores the phone as an unusual communication interface. It allows people to discover, create, alter, and pass along anonymous media created by other people, without necessarily knowing who originally made it.
+Bubble Pop is a collaborative, phone-based experience that explores the phone as an unusual communication interface. The project creates a temporary creative ecosystem where participants can discover, create, alter, and build upon media created by other people.
 
-The larger concept is an anonymous communication system where people can leave something behind for another person to discover. Instead of communicating through conventional messages, participants interact with drawings and prompts through floating bubbles. They can contribute to existing media, create something new, or explore what other people have left behind.
+Instead of communicating through conventional messages, participants interact with drawings and written prompts through bubbles. Everything someone contributes becomes part of another person's experience.
 
-For this development stage, Bubble Pop will have two separate experiences within one application: **Group** and **Worldwide**.
+Bubble Pop currently has two separate experiences within one application: Collective and Anonymous.
 
-Both experiences will use the same overall visual identity, interface style, and existing p5-phone Share server, but will have separate interactions and separate sections of shared data. Participants will choose which experience they want to enter from an opening screen.
+Both experiences use the same overall visual identity, existing p5-phone Share connection, and drawing interface, but explore different forms of creative collaboration.
 
-The project is intended for a class playtest and only needs to remain functional for the remainder of the semester. It does not need to become a permanent online platform or support a large number of users.
+The current prototype is functional and has already been tested with participants during Playtest 2.
 
-### Group
+This development phase focuses on refining the existing experience based on the feedback and observations from Playtest 2, resolving technical issues, improving the clarity of interactions, and allowing Collective Mode to function independently without someone having to facilitate the experience.
 
-The Group version builds on the existing collaborative drawing prototype. Participants use their own phones to contribute to one shared drawing, taking turns adding to what previous participants have created.
+This is the final development phase before the Final Presentation.
 
-The updated version will introduce drawing colours, adjustable brush sizes, zoom controls, a visual version history through floating bubbles, and a collective bubble-pop counter.
+The project should not be rebuilt or redesigned. All existing working features should remain unless a specific change is described in this plan.
 
-The main focus is still one artwork that develops through multiple people's contributions. Previous versions can be explored, but cannot replace the current drawing.
+### Collective
 
-### Worldwide
+Collective is a structured collaborative experience where participants use their own phones to take turns developing one shared artwork.
 
-The Worldwide version develops the original anonymous communication concept further. Participants encounter randomized drawings and written prompts left behind by other people. They can contribute to existing drawings, create something new from a prompt, or explore other artworks through the floating bubbles.
+Participants can contribute to the drawing, pass their turn, explore previous versions of the artwork, and interact with surrounding floating bubbles while waiting.
 
-Contributions will be saved as new versions of an artwork. The updated artwork can then be received by another participant, allowing it to continue developing through different people's contributions.
+The final development phase will introduce an automated turn system that assigns participants an order, communicates whose turn it is, prevents simultaneous drawing, and provides a clear ending to each collaborative drawing.
 
-The worldwide collection will be small and limited to drawings and written prompts. It will begin with approximately three to five drawings created by me for testing, with an expected maximum of approximately thirteen artworks during the playtest.
+Once everyone has had an opportunity to contribute, participants will have a moment to appreciate the artwork they created together before voting on whether they want to begin another round.
 
-The worldwide version will also include a collective bubble-pop counter that accumulates across all participants.
+### Anonymous
+
+Anonymous is an unstructured collaborative experience where participants can freely discover drawings, written prompts, and other people's interpretations through floating mystery bubbles.
+
+Participants can contribute to existing artwork, respond to prompts, create something new, or pass and continue exploring.
+
+The Anonymous collection develops through participants' individual contributions during the experience.
+
+Anonymous Mode is already functional and its existing interactions should remain unchanged.
+
+The only changes that should affect Anonymous Mode during this development phase are making brush colours and brush sizes local and improving the instructions for the brush-size interaction.
 
 ## The question
 
-How can a phone become a space for anonymous, unexpected communication through shared creative media?
+How can a phone become a space for anonymous and unexpected communication through temporary shared creative media?
 
-I want to explore how people respond to receiving something created by someone else, whether they choose to build upon it or create something new, and how a piece of media can change as it moves between people.
+Bubble Pop explores how different forms of collaboration affect what people create, how they approach other people's artwork, and how they interact with each other.
 
-For the Group version, I want to see how additional tools and the ability to explore previous versions affect collaborative drawing. I also want to see whether floating bubbles give people something meaningful to interact with while waiting for their turn.
+Collective explores a structured form of collaboration where participants work towards one shared creative outcome.
 
-For the Worldwide version, I want to explore how people interact with media from an anonymous collection, whether they choose to contribute or leave something new behind, and how the experience of discovering other people's work changes when participants are not necessarily interacting with people they know.
+Anonymous explores a less structured form of collaboration where participants independently discover and contribute to an evolving collection.
 
-The two experiences explore different forms of collaboration:
+The final development phase also explores whether Collective can become a self-guided experience that does not require someone to explain or organize the turn order.
 
-- Group: people collectively develop one shared artwork within a particular group.
-- Worldwide: people contribute to a larger anonymous collection of artworks and prompts, potentially without ever meeting or knowing who else has contributed.
+## Playtest 2 findings
+
+The second playtest tested the two completed modes with participants who had not previously experienced the project.
+
+The following findings inform the final revisions.
+
+### Structured and unstructured collaboration
+
+Participants generally preferred Anonymous Mode because they had more freedom in what they could create, more options for how they could interact, and did not have to wait for other participants.
+
+However, participants also enjoyed Collective Mode because everyone contributed to the same artwork and could see how it developed.
+
+Several participants compared the experience to Exquisite Corpse and Gartic Phone.
+
+Both modes should remain because they offer different forms of collaboration.
+
+### Creative direction
+
+Participants generally preferred written prompts and existing collaborative drawings over completely blank drawing bubbles.
+
+Having something to respond to or build upon gave participants more direction and made it easier to begin contributing.
+
+The existing written prompts and collaborative artworks should remain.
+
+### Anonymity and creative decisions
+
+Participants mentioned being more careful with their contributions in Collective Mode because they did not want to ruin another person's drawing or make it difficult for someone else to contribute.
+
+However, most participants did not think having their name attached to their work would significantly change what they drew.
+
+This suggests that the structure of collaboration may influence creative decisions more than anonymity alone.
+
+### Shared drawing tool issues
+
+During the playtest, brush colours and brush sizes changed across participants' phones whenever another participant adjusted their settings.
+
+This interfered with participants' ability to control their own drawings.
+
+Unexpectedly, some participants enjoyed this as a form of sabotage because it encouraged more direct communication and discussion between them.
+
+Although this revealed another possible direction for the project, intentional sabotage will not be introduced during this development phase.
+
+Brush colours and brush sizes should instead become local settings.
+
+### Physical interactions
+
+Participants enjoyed the tilt interaction but mentioned that it was not immediately clear how to use it.
+
+Some participants forgot that they needed to tilt their phones after activating the brush-size adjustment.
+
+Others attempted to adjust the brush size manually.
+
+Participants suggested introducing a small instructional message that appears the first time someone uses the feature.
+
+The tilt interaction should remain, but its instructions should be improved.
+
+The existing shake interactions and instructions do not require changes.
 
 ## The experience
 
 ### Opening screen
 
-When someone opens Bubble Pop, they are presented with a starting screen where they can choose between two experiences:
+The existing opening screen should remain unchanged.
 
-- GROUP — A shared artwork developed by a group of participants.
-- WORLDWIDE — An anonymous collection of drawings and prompts contributed to by different people.
+Participants can choose between:
 
-Both options lead into their respective experiences while using the same general visual style.
+- COLLECTIVE — Develop a shared artwork together.
+- ANONYMOUS — Explore an evolving collection of artworks.
 
-There will only be one public GitHub Pages link. Participants do not need separate links to access the two experiences.
+Both experiences continue using the same public GitHub Pages link.
 
-Both experiences use the same p5-phone Share connection, but their shared information must remain separate. Group drawings and counters must never appear in the Worldwide collection, and Worldwide contributions must never alter the Group artwork.
+The existing initial mode selection confirmation and motion permission system should remain.
 
-### Group experience
+Participants should still be able to return to the mode selection screen and switch experiences.
 
-The Group version begins with a mostly black screen, a circular drawing area in the centre, and a collection of small floating bubbles around it.
+Switching modes must not erase the other experience's data.
 
-The main drawing is shared between everyone who enters the Group room. Each participant uses their own phone to view the current drawing and contribute to it when it is their turn.
+### Drawing tools
 
-The existing manual turn-taking system will remain. Participants can start their turn, draw on the shared artwork, finish their contribution, or pass.
+The existing drawing interface should remain visually and functionally consistent.
 
-The order of participants will continue to be guided manually during the playtest rather than automatically assigned by the application.
+The current tools include:
 
-#### Drawing interface
+- Existing eight-colour palette.
+- Brush-size adjustment.
+- Tilt-controlled brush size.
+- Manual brush-size slider.
+- Eraser.
+- Zoom-in and zoom-out controls.
+- Centred circular drawing area.
 
-When someone starts their turn, the drawing interface becomes available.
+The drawing palette, colours, brush-size range, zoom range, and overall layout should not be redesigned.
 
-Participants can draw inside the main circular canvas using their finger.
+#### Local brush colours
 
-The drawing tools will be updated to include:
+Brush colour must become a local setting on each participant's phone.
 
-- A small selection of rainbow-inspired colours, using softer tones that match the visual style of Bubble Pop.
-- A brush-size control.
-- A zoom-in and zoom-out feature.
+When someone selects a colour:
 
-The colour palette should be visually clear and easy to select. The colours should be distinct enough that different contributions can be recognized more easily.
+- Their own selected colour changes.
+- Their own palette selection indicator updates.
+- Their future drawing strokes use that colour.
+- Other participants' selected colours remain unchanged.
 
-Brush size will be controlled through a slider. To activate it, the participant presses a clearly labelled brush-size button or option. This opens the brush-size adjustment interaction.
+Brush colour must not be read from or written to the shared room as an active drawing tool setting.
 
-Once activated, the participant tilts their phone from left to right to move the slider and adjust the brush size. The slider should visually indicate the current size. This incorporates another phone interaction into the experience rather than relying entirely on touchscreen controls.
+Each completed drawing stroke must still store its own colour so that the artwork appears correctly on every participant's phone.
 
-The brush-size option must clearly communicate that it can be pressed to activate the adjustment. The tilt interaction should only control the slider while this option is active, so it does not interfere with normal drawing.
+Making the brush colour local must not make the artwork itself local.
 
-The selected drawing colour and brush size are shared settings. When a participant changes either setting, the new selection is visible to everyone connected to the Group room.
+Both Collective and Anonymous must use local brush colour settings.
 
-This means that the settings are part of the shared experience rather than being individual preferences on each phone.
+The selected colour should remain available while a participant is using the experience.
 
-The zoom feature will use plus and minus buttons. Participants can zoom into or out of the main drawing without moving its position. The drawing stays centred, and there will be no panning.
+There is no requirement to save the selected colour after closing or refreshing the application.
 
-Zooming should only change how the artwork is displayed, not permanently alter the drawing's stored coordinates. The drawing must remain correctly positioned and retain its normalized coordinates when the zoom level changes.
+#### Local brush sizes
 
-#### Finishing a turn and creating a new version
+Brush size must also become a local setting on each participant's phone.
 
-When a participant presses FINISH, their contribution is added to the existing drawing.
+When someone changes their brush size:
 
-The previous drawing is saved as a version in the artwork's history before the updated drawing becomes the new current version.
+- Their own brush-size slider updates.
+- Their own brush-size indicator updates.
+- Their own future strokes use the selected size.
+- Other participants' brush sizes remain unchanged.
 
-Every completed drawing contribution that changes the artwork creates a new version. Passing without adding anything does not create a new artwork version, although it still counts as a completed turn.
+Both methods of adjusting brush size must remain functional:
 
-The version number displayed at the top of the screen updates when a new version is created.
+- Tilting the phone while brush-size adjustment is active.
+- Manually selecting a size using the existing slider.
 
-The updated drawing becomes visible to everyone in the Group room.
+Each stroke must continue storing its own brush weight.
 
-After the drawing updates, a few floating bubbles representing previous versions will appear from the bottom of the screen and join the existing floating bubbles.
+Other participants must see the correct stroke thickness when completed artwork is synchronized.
 
-Not every floating bubble represents a previous version. Most will remain regular empty bubbles that participants can pop while waiting.
+Brush size must be local in both Collective and Anonymous.
 
-#### Version history bubbles
+The current eraser behaviour must continue using the participant's own active brush-size setting where applicable.
 
-Version history will be represented through some of the floating bubbles surrounding the main drawing.
+#### Shared zoom
 
-These bubbles will contain a small glimpse or preview of the drawing from the version they represent. They should be visually distinguishable from the regular empty bubbles without losing the existing bubble aesthetic.
+Zoom must retain its existing behaviour.
 
-When someone pops a version bubble:
+Do not convert the existing shared Collective zoom setting into a local setting.
 
-1. The selected bubble grows larger in its current position.
-2. The surrounding interface becomes dimmed or blurred.
-3. The previous drawing is displayed inside the enlarged bubble as a smaller preview.
-4. Text displaying its version number appears above or wrapped around the bubble. For example, "Version 3".
-5. The preview remains visible for a few seconds.
-6. The bubble then plays its pop animation and disappears.
+Do not change the existing Anonymous zoom implementation.
 
-The preview is individual to the person who popped the bubble. It does not replace the main shared drawing or affect what other participants see.
+Zoom should continue changing how the artwork is displayed without permanently modifying its normalized drawing coordinates.
 
-Previous versions are view-only. Participants cannot restore an earlier version or use it to overwrite the current artwork.
+The artwork must remain centred.
 
-Version bubbles should gradually become available as new versions are created. The number of version bubbles displayed should remain limited so the screen does not become overcrowded.
+Do not introduce panning or change the zoom limits.
 
-The floating bubble system should continue to contain regular empty bubbles as well.
+#### First-time brush-size instructions
 
-#### Regular floating bubbles and group counter
+A small instructional pop-up should appear the first time a participant presses the brush-size button.
 
-The existing floating bubbles will continue to move around the main drawing and can be popped by tapping them.
+The pop-up should use the existing visual style of Bubble Pop.
 
-These empty bubbles are intended to give participants something to interact with while they wait for their turn.
+The instructions should say:
 
-When a participant pops a regular empty bubble, the existing pop animation plays and another bubble appears to replace it.
+"tilt your phone left or right to change your brush size. tap the brush size button again when you're done."
 
-A collective Group bubble-pop counter will be added.
+The pop-up should also explain:
 
-The counter increases whenever someone pops an empty bubble. The count is shared across all participants in the Group room, so everyone can see the collective number of bubbles popped.
+"you can also tap the size slider to adjust it manually."
 
-The counter is not increased by viewing version bubbles or interacting with the main drawing.
+The pop-up should include a GOT IT button.
 
-The Group counter begins at zero when a new group session starts.
+When the participant presses GOT IT:
 
-#### Ending a Group session
+- The instructional pop-up closes.
+- The existing tilt adjustment interaction begins.
+- Motion permission is requested if necessary.
+- The tilt baseline is established correctly.
+- The participant can adjust their brush size.
 
-The Group experience will include an END GROUP SESSION or RESET GROUP option.
+The instructions should only appear once per participant's application session.
 
-This provides a clear way to end a session and prepare the application for the next group.
+They should not appear again when the participant switches between Collective and Anonymous.
 
-Ending the session resets the Group data, including:
+The instruction state must remain local.
 
-- The current shared drawing.
-- The version history.
-- The version number.
-- The turn count.
-- The Group bubble-pop counter.
-- Any temporary group interaction state.
+One participant opening or dismissing the instructions must not affect anyone else's phone.
 
-The next group should enter a blank drawing with a counter of zero.
+The pop-up must prevent accidental drawing or interaction with buttons underneath it.
 
-The existing prototype has appeared to reset when everyone leaves during testing. However, the current sketch does not contain an explicit last-participant reset function, and its `keep: true` setting allows room state to be retained. The actual automatic reset behaviour must be verified during development.
+The existing ability to manually adjust the slider should remain available, including when motion permissions are unavailable.
 
-The explicit End Group Session action will provide a reliable way to reset the Group experience rather than depending entirely on participants closing their browsers.
+Tilting should only adjust brush size while the brush-size adjustment feature is active.
 
-The reset must only affect the Group data. It must never clear or modify the Worldwide collection or its counter.
+The existing shake instructions should remain unchanged.
 
-Only one Group session is expected to run at a time, so there is no need for group creation, room codes, or multiple independent group rooms.
+## Collective experience
 
-### Worldwide experience
+### General structure
 
-The Worldwide version uses the same visual identity as the Group version, including the main circular bubble, floating bubbles, dark background, drawing interface, and version counter.
+Collective should become a self-guided experience.
 
-However, instead of one predetermined shared group drawing, participants encounter a small collection of anonymous drawings and written prompts.
+Participants should no longer require someone to manually assign numbers, explain whose turn it is, or tell them when the drawing is finished.
 
-The collection will initially contain approximately three to five drawings created by me through testing. Additional drawings and prompts may be created by participants during the experience.
+The application should manage:
 
-The expected collection will not exceed approximately thirteen artworks for this playtest.
+- Participant registration.
+- Participant numbering.
+- Turn order.
+- The current participant.
+- Drawing permissions.
+- Waiting and drawing states.
+- Turn completion notifications.
+- Inactive participants.
+- Late participants.
+- Round completion.
+- Appreciation of the final artwork.
+- Voting to begin another round.
 
-Only drawing strokes and written prompts will be stored. There will be no voice recordings, video, image uploads, or other media types in this development stage.
+The existing artwork, drawing tools, version history, bubble animations, and collective bubble-pop counter should remain.
 
-#### Receiving an artwork
+### Participant tracking
 
-When someone enters Worldwide, the application randomly selects an existing drawing or written prompt from the Worldwide collection.
+The application needs to distinguish between participants who are connected to the Share room and participants who are actively using Collective Mode.
 
-If a drawing is selected, the participant first sees the artwork inside the main bubble.
+Both modes use the same Share room.
 
-They are given two main options:
+Someone using Anonymous Mode should not be included in the Collective participant queue.
 
-- CONTRIBUTE — Opens the drawing interface and allows them to add to the existing drawing.
-- NEXT — Skips the current artwork and takes them to a prompt where they can create something of their own.
+The existing p5-phone Share participant tracking should be investigated and used where possible.
 
-The participant should be able to view the drawing before deciding whether to contribute.
+The professor's existing examples demonstrate participant counting, so this should be used as a starting point rather than introducing another networking system.
 
-When someone chooses to contribute, the drawing interface appears and they can use the available drawing tools to add something to the existing artwork.
+The exact participant tracking API and available connection events must be verified before implementing the automated queue.
 
-When they press FINISH, their contribution is saved as a new version of the artwork.
+Each participant should have a unique temporary internal identifier.
 
-The previous version remains part of the artwork's history. The updated version becomes the current version available to future participants.
+The identifier should allow the application to recognize a participant throughout their current visit.
 
-Each participant can contribute only once to a particular artwork during their visit. After pressing FINISH, they move on rather than being able to repeatedly edit the same artwork during that visit.
+Participants should not need to enter their names or create accounts.
 
-#### Creating something new
+Only their assigned participant number should be displayed publicly.
 
-When someone chooses NEXT instead of contributing to the received drawing, they are taken to a prompt where they can create something of their own.
+### Participant counter
 
-The prompt can be a short written instruction or an idea left behind by another participant.
+A participant counter should be added to the Collective header.
 
-They can use the drawing interface to create something based on the prompt.
+For example:
 
-When they press FINISH, their drawing is saved as a new piece of media in the Worldwide collection.
+"participants: 6"
 
-If the participant finishes without making any marks, the application does not create an empty artwork. Instead, it moves to a simple ending screen with a thank-you message.
+The counter should display how many participants are currently included in the active Collective queue.
 
-This allows people to participate without being forced to contribute something.
+It should update when:
 
-#### Leaving something behind
+- Someone enters Collective.
+- Someone leaves Collective.
+- Someone switches to Anonymous.
+- Someone disconnects.
+- Someone rejoins.
+- A new round begins.
 
-The Worldwide experience is intended to encourage participants to leave something behind for another person.
+The participant counter should also help with troubleshooting during development.
 
-This can happen through different types of contributions:
+During testing, it should be possible to compare the displayed count with the actual number of phones being used.
 
-- Adding to an existing drawing.
-- Creating a new drawing based on a prompt.
-- Leaving a written prompt for someone else to respond to.
+The participant count must be consistent across connected Collective participants once shared state has synchronized.
 
-Written prompts are stored as text and can be selected randomly by another participant.
+### Starting the experience
 
-A participant should be able to encounter either an existing drawing to develop or a written prompt to start something new.
+When participants first enter a new Collective drawing, they should be presented with the existing circular drawing area and surrounding bubbles.
 
-The experience should not require them to identify themselves or explain who they are. Their contribution becomes part of the anonymous collection.
+Before the drawing begins, the main bubble should display:
 
-#### Moving between artworks
+"who wants to start?"
 
-Floating bubbles will surround the main artwork in the Worldwide version.
+An I'LL START button should be available.
 
-Unlike the Group version, these bubbles will not contain previous versions of the current artwork.
+Any participant can volunteer to begin the drawing.
 
-Instead, some bubbles will represent other randomized artworks in the Worldwide collection, while the remaining bubbles will be regular empty bubbles that can be popped for fun.
+The first successfully accepted volunteer becomes Participant 1.
 
-Artwork bubbles should provide a small glimpse of the drawing or indicate that they contain a prompt.
+Everyone else currently in Collective is assigned a participant number based on their order of entry.
 
-When someone pops an artwork bubble, the selected artwork becomes the new main artwork.
+For example:
 
-The participant can then view it and choose to contribute or move on, following the same interaction system.
+- Volunteer becomes Participant 1.
+- Next participant becomes Participant 2.
+- Next participant becomes Participant 3.
+- Continue until everyone has an assigned number.
 
-The participant can continue discovering and contributing to different artworks through the floating bubbles.
+The turn order should be stored in shared state so that all phones agree on the sequence.
 
-Popping an artwork bubble does not count towards the Worldwide bubble-pop counter.
+Only one volunteer should be accepted.
 
-The floating bubbles should remain visually consistent with the Group version while making it clear that some contain other pieces of media.
+If two participants press I'LL START at approximately the same time, the system must resolve the selection before allowing anyone to draw.
 
-#### Worldwide version history
+The drawing must not begin automatically on multiple phones.
 
-The Worldwide version will display the version number of the artwork currently being viewed.
+Once the volunteer has been accepted and the order has been established, Participant 1 receives the first turn.
 
-Every successful contribution creates a new version.
+### Participant numbers
 
-Previous versions remain saved as part of that artwork's history, but the floating bubbles in the Worldwide version will not be used to display version history.
+Each participant should be able to see their own assigned number.
 
-The version number is the only visible indicator of how many times the artwork has been updated.
+For example:
 
-The contributor's identity is never displayed.
+"you are player 3"
 
-#### Worldwide bubble-pop counter
+The interface should also display the current participant's number.
 
-A collective Worldwide bubble-pop counter will be displayed.
+For example:
 
-It counts the number of regular empty bubbles popped by everyone using the Worldwide experience.
+"current player: 2"
 
-The counter is shared across participants and continues accumulating as people enter and leave the experience.
+The participant number identifies the person's position in the group.
 
-Unlike the Group counter, it does not reset when a participant leaves or when the Worldwide experience is closed.
+The completed turn counter identifies how many turns have been completed.
 
-It remains in the Worldwide shared state for the duration of the room's retention period.
+The artwork version number identifies how many successful drawing contributions have changed the artwork.
 
-Popping an artwork bubble or selecting another drawing does not increase this counter.
+These are separate values and should not be treated as interchangeable.
+
+For example, someone passing their turn increases the turn counter but does not increase the artwork version.
+
+The existing version and turn counters should remain visible.
+
+Participant numbers should remain stable during a round, even if someone leaves.
+
+Do not renumber everyone halfway through a drawing.
+
+### Waiting for a turn
+
+Participants who are not currently allowed to draw should still be able to interact with the existing waiting bubbles.
+
+They should be able to:
+
+- Pop ordinary floating bubbles.
+- Explore previous versions of the drawing.
+- Shake their phone to pop a version preview.
+- Select their own brush colour.
+- Adjust their own brush size.
+- View the current shared drawing.
+
+Their MY TURN and PASS buttons should be visibly disabled.
+
+The application must also prevent the actual button actions from running.
+
+Visually disabling the buttons alone is not sufficient.
+
+Do not display a separate "you're up next" message for the participant who is second in the turn sequence.
+
+Only the participant whose turn it currently is should receive a personal turn notification.
+
+### Receiving a turn
+
+When it becomes a participant's turn, a message should appear over their main drawing bubble.
+
+The message should say:
+
+"it's your turn!"
+
+"press MY TURN to begin."
+
+The existing MY TURN and PASS buttons should become available.
+
+The message should remain visible until:
+
+- The participant presses MY TURN.
+- The participant presses PASS.
+- The waiting timer expires.
+
+There should not be a separate confirmation button.
+
+Pressing MY TURN acts as the confirmation that the participant is ready to begin.
+
+Once MY TURN is pressed and the drawing lock is confirmed, the message disappears and the drawing interface becomes active.
+
+The turn notification should only appear on the phone belonging to the current participant.
+
+Other participants should continue seeing the shared drawing.
+
+### Waiting timer
+
+Once a participant receives their turn, they should have 30 seconds to begin or pass.
+
+A visible countdown should appear on their phone.
+
+For example:
+
+"30 seconds to start your turn"
+
+The countdown should decrease until the participant begins drawing or passes.
+
+The timer should use a shared turn deadline so that different phones do not independently decide when a turn has expired.
+
+If the participant presses MY TURN before the timer expires:
+
+- The waiting timer stops.
+- The participant can begin drawing.
+- The drawing lock becomes active.
+
+If the participant presses PASS:
+
+- Their turn ends.
+- The turn counter increases.
+- The artwork version remains unchanged.
+- The next participant receives their turn.
+
+If the participant does neither before the countdown reaches zero:
+
+- Their turn is automatically passed.
+- The turn counter increases.
+- The artwork version remains unchanged.
+- The next participant receives their turn.
+
+Only one automatic pass should occur for each expired turn.
+
+Multiple phones must not independently advance the queue several times for the same expired turn.
+
+The timer is only for waiting to start a turn.
+
+There should be no time limit once someone has started drawing.
+
+### Drawing lock
+
+Only the participant whose turn it is should be permitted to draw.
+
+When that participant presses MY TURN, the system should establish a shared drawing lock associated with their internal identifier and current turn.
+
+Everyone else's MY TURN and PASS buttons should remain disabled.
+
+If another participant attempts to trigger a drawing action, it must be rejected.
+
+The drawing lock should remain active until the current participant:
+
+- Presses FINISH.
+- Disconnects and exceeds the permitted recovery period.
+- Leaves Collective Mode.
+- Otherwise loses valid ownership of the current turn.
+
+A drawing lock must not permanently block the experience when someone disconnects.
+
+The existing drawing lock implementation should be inspected before creating a new one.
+
+If a working lock already exists, it should be preserved and adapted rather than duplicated.
+
+The automated queue and the drawing lock must work together.
+
+Having the correct participant number alone should not allow someone to bypass the lock.
+
+Having a drawing lock alone should not allow someone to draw outside their assigned turn.
+
+### Someone is drawing notification
+
+When a participant is actively drawing, everyone else should see the following text over the main drawing bubble:
+
+"someone is drawing right now"
+
+The text should remain visible while the drawing lock is active.
+
+The notification should not block interaction with the surrounding bubbles.
+
+Participants should still be able to prepare their local drawing tools.
+
+The notification should not appear on the active participant's phone.
+
+The notification should disappear when the participant finishes or the drawing lock is safely released.
+
+Use a small dark background behind the text where necessary so the message remains readable over the artwork.
+
+The notification should match the existing Bubble Pop aesthetic.
+
+### Finishing a turn
+
+When the active participant presses FINISH:
+
+1. Finalize their current drawing stroke.
+2. Confirm that they still own the current turn and drawing lock.
+3. Add their completed strokes to the shared artwork.
+4. Save the appropriate version snapshot.
+5. Update the artwork version if the drawing has changed.
+6. Increase the completed turn counter.
+7. Release the drawing lock.
+8. Mark the participant's turn as completed.
+9. Determine the next eligible participant.
+10. Display the turn completion notification.
+11. Activate the next participant after the notification ends.
+
+The artwork should update across all connected Collective phones.
+
+The existing version history system should remain functional.
+
+Each successful contribution should continue creating a new artwork version.
+
+Finishing without adding any strokes should count as completing a turn without creating an unnecessary artwork version.
+
+Repeated FINISH inputs must not submit the same contribution twice or advance multiple turns.
+
+### Turn completion notification
+
+When a participant finishes, a temporary notification should appear over the main drawing bubble on all Collective phones.
+
+For example:
+
+"turn 3 is done!"
+
+"player 4 is up next"
+
+This is a shared notification that communicates the completed turn and the next participant.
+
+It is not a personal "you're up next" notification.
+
+The completion notification should remain visible for approximately four seconds.
+
+This duration should be configurable within the desired three-to-five-second range.
+
+There should be no confirmation or dismissal button.
+
+The notification should disappear automatically.
+
+The next participant's 30-second waiting timer should not begin until the completion notification has finished.
+
+After the notification ends:
+
+- The interface returns to its normal appearance.
+- The next participant receives their personal "it's your turn!" message.
+- Their MY TURN and PASS buttons become available.
+- Their waiting timer begins.
+
+If someone passes their turn, the notification should instead communicate that the turn was passed.
+
+For example:
+
+"turn 3 was passed"
+
+"player 4 is up next"
+
+If the final participant has finished, the notification should not reference a nonexistent next participant.
+
+The application should instead transition to the finished drawing state.
+
+### Version history and waiting bubbles
+
+The existing Collective version history should remain unchanged except where necessary to support round transitions.
+
+Previous versions should continue appearing as floating preview bubbles.
+
+Participants should still be able to:
+
+- Tap a version bubble.
+- Expand the preview.
+- View the version number.
+- See the dimmed or blurred background.
+- Shake their phone to pop the preview.
+
+Previous versions remain view-only.
+
+Opening a previous version must not replace the current artwork or affect another participant's screen.
+
+The existing ordinary floating bubbles and pop animations should remain.
+
+The existing Collective bubble-pop counter behaviour should remain.
+
+Do not introduce new bubble types or change the number of surrounding bubbles during this development phase.
+
+If a participant is viewing a previous version when their turn arrives, their personal turn notification should become visible when they return to the main drawing.
+
+The 30-second waiting timer should still remain consistent with the shared turn deadline.
+
+### Participants joining halfway through
+
+If someone enters Collective after a drawing has already begun, they should be added to the end of the existing turn order.
+
+They should receive the next unused participant number.
+
+For example, if the original group contains six participants, a new participant becomes Player 7.
+
+The current participant should not be interrupted.
+
+Previously completed turns should not be repeated.
+
+The new participant should be able to:
+
+- View the current artwork.
+- See their participant number.
+- See the participant counter.
+- Pop waiting bubbles.
+- Explore previous versions.
+- Prepare their drawing tools.
+- Wait for their assigned turn.
+
+They should receive the same turn notification and waiting timer when their turn arrives.
+
+Once the drawing has entered its final appreciation or voting phase, new participants should not reopen the completed round.
+
+They can view the final artwork and become eligible for the next round if the group continues.
+
+### Participants leaving
+
+The application should detect when someone leaves Collective or switches to Anonymous.
+
+When a waiting participant leaves:
+
+- Remove them from the active queue.
+- Update the participant counter.
+- Skip their position when determining the next participant.
+
+When the current participant leaves before beginning:
+
+- End their waiting state.
+- Advance safely to the next available participant.
+
+When someone disconnects while drawing:
+
+- Allow a short recovery period where appropriate.
+- Release their drawing lock if they do not return.
+- Advance to the next available participant.
+- Preserve the last successfully submitted shared artwork.
+
+Unsubmitted local strokes may be lost if the participant closes or disconnects before finishing.
+
+Do not promise recovery of unfinished drawings unless the existing system supports it.
+
+A participant who returns to Collective should be added back into the queue without creating duplicate participant records.
+
+Their previous completed contribution should remain in the artwork.
+
+The application must not become stuck because an unavailable participant remains in the turn order.
+
+If nobody is connected, stale drawing locks, timers, and voting states should not permanently block a future group.
+
+The appropriate empty-room recovery behaviour must be verified with the existing Share system.
+
+### Completing a drawing
+
+A Collective round should end once every eligible participant in the current queue has either:
+
+- Completed their drawing contribution.
+- Passed their turn.
+- Had their waiting timer expire.
+- Left the experience and been safely removed from the remaining queue.
+
+Do not automatically repeat the turn order.
+
+The drawing should enter a completed state.
+
+Everyone should see the same final artwork.
+
+MY TURN and PASS should become unavailable.
+
+No additional drawing contributions should be accepted during the completed state.
+
+The interface should display:
+
+"drawing is finished!"
+
+The final artwork should remain clearly visible.
+
+Participants should have a short moment to appreciate what they created together without immediately being asked to make another decision.
+
+The proposed initial appreciation period is 10 seconds.
+
+This timing can be adjusted after testing.
+
+During this period:
+
+- The completed artwork remains visible.
+- The version number remains visible.
+- The completed turn count remains visible.
+- The participant counter remains visible.
+- No voting buttons appear yet.
+- No new drawing round begins automatically.
+- No intrusive pop-up should cover the finished artwork.
+
+The existing bubble aesthetic should remain, but temporary notifications should not interrupt the appreciation of the final drawing.
+
+### Voting to start another round
+
+After the appreciation period, the prompt at the top of the screen should say:
+
+"drawing is finished!"
+
+"start another round?"
+
+Two voting buttons should appear:
+
+YES
+
+NO
+
+A shared vote counter should be visible.
+
+For example:
+
+YES: 4
+
+NO: 2
+
+The interface should also display how many eligible participants have voted.
+
+Each eligible participant should be allowed one vote per round.
+
+The system must prevent repeated voting from increasing the vote count more than once.
+
+After someone votes, their selected option should be visually identifiable.
+
+Vote counts should update across all Collective phones.
+
+The voting system should not use participant names.
+
+Votes should be associated internally with the participant's temporary identifier.
+
+The group decision should be determined by a majority vote.
+
+The proposed default is:
+
+- YES requires more than half of the eligible participants to vote YES.
+- NO requires more than half of the eligible participants to vote NO.
+- Participants who leave during voting should be removed from the eligible voting group.
+- Participants who arrive after voting begins should not alter the current voting result.
+- The voting period should have a proposed maximum duration of 30 seconds.
+- If no YES majority is reached before the voting period ends, keep the finished drawing.
+- A tied vote should keep the finished drawing.
+
+The voting decision should be finalized once.
+
+Multiple phones must not independently start different rounds.
+
+The final voting result should synchronize across all phones before any drawing state is reset.
+
+### If the group votes YES
+
+A new Collective round should begin.
+
+The proposed behaviour is to start a new blank drawing while retaining the current participating group.
+
+Before resetting the drawing, everyone should have already received the final appreciation period and voting result.
+
+The new round should reset the drawing-specific information:
+
+- Current drawing strokes.
+- Artwork version number.
+- Completed turn counter.
+- Previous version records from the completed drawing.
+- Current drawing lock.
+- Previous turn deadline.
+- Previous turn completion notification.
+- Completed participant turns.
+- Previous votes.
+- Completed drawing state.
+
+The existing Collective bubble-pop counter should remain cumulative within the same group session unless the current implementation requires a separate session reset.
+
+The currently connected Collective participants should remain registered.
+
+A new volunteer should be selected to begin the next drawing.
+
+The participant order should be established again with the volunteer as Participant 1.
+
+Do not immediately force the previous starting participant to begin again.
+
+The experience should return to:
+
+"who wants to start?"
+
+Starting a new Collective round must not erase or modify anything in Anonymous Mode.
+
+There should be no new storage system for archiving completed drawings.
+
+### If the group votes NO
+
+The drawing should remain finished.
+
+Everyone should continue being able to see the final artwork.
+
+The application should not clear the artwork or automatically begin another round.
+
+The drawing controls should remain unavailable.
+
+Participants should be able to return to the mode selection screen using the existing MODES option.
+
+The final artwork should remain available while the current Collective session is active.
+
+The next group's starting behaviour should be tested against the existing room retention system.
+
+The application should not accidentally reopen a completed round or leave future participants permanently stuck on an old voting screen.
+
+## Anonymous experience
+
+Anonymous Mode should remain as it currently exists.
+
+The final development phase must not redesign its interactions or introduce new features beyond the confirmed local drawing settings and instructional pop-up.
+
+### Mystery bubbles
+
+The existing floating mystery bubbles should continue flowing across the screen.
+
+Every mystery bubble should continue displaying a question mark before it is opened.
+
+The current number of bubbles, movement, appearance, and balance of free drawing bubbles should remain unchanged.
+
+The different bubble types should continue to include:
+
+- Existing collaborative artwork.
+- Original written prompts.
+- Independent responses to written prompts.
+- Free drawing bubbles.
+
+### Collaborative artwork bubbles
+
+Existing collaborative artworks should remain available to discover.
+
+Participants should be able to view the latest version of a collaborative artwork.
+
+They should retain the ability to contribute to the artwork or pass.
+
+Successful contributions should update the existing artwork according to its current implementation.
+
+Previous artwork versions should remain stored where the current code already supports them.
+
+Do not introduce a new visible Anonymous version history system.
+
+### Original written prompts
+
+The existing written prompts should remain unchanged.
+
+The current prompts include:
+
+- Draw your favourite food.
+- Draw your favourite flower.
+- Draw a person.
+- Draw your favourite animal.
+- Draw your pet.
+- Draw a silly face.
+- Draw your favourite fruit.
+- Draw a funny-looking monster.
+
+The original written prompt bubbles should not be overwritten when someone responds.
+
+Participants should continue being able to create their own drawings in response to the prompts.
+
+### Independent prompt responses
+
+Responses to written prompts should remain separate artworks within the Anonymous collection.
+
+When someone discovers a prompt response:
+
+- The original prompt should appear above the drawing.
+- They should be able to view the existing response.
+- The existing shake-to-create-your-own interaction should remain.
+- Shaking should open a blank drawing area for their own interpretation.
+- Their response should become a separate new artwork.
+- The original response should remain unchanged.
+
+The existing shake instructions and fallback controls should remain unchanged.
+
+### Free drawing bubbles
+
+Free drawing bubbles should continue displaying:
+
+"Draw anything you'd like."
+
+Participants should be able to create something without responding to a specific written prompt.
+
+New drawings should become part of the shared Anonymous collection according to the existing implementation.
+
+### Existing Anonymous interactions
+
+Preserve:
+
+- The existing discovery screen.
+- Mystery bubble animations.
+- The current seed artworks.
+- Existing prompts.
+- CONTRIBUTE and PASS interactions.
+- Drawing and erasing.
+- Zoom behaviour.
+- Contribution confirmation screens.
+- Existing contribution restrictions.
+- Existing version handling.
+- The shared Anonymous bubble-pop counter.
+- The ability to return to the mode selection screen.
+- The current temporary nature of the collection.
+
+Every Anonymous bubble pop should continue contributing to the existing Anonymous counter.
+
+Do not introduce a turn system, participant queue, voting system, or drawing lock into Anonymous Mode.
+
+Multiple participants should continue being able to freely explore and contribute.
 
 ## Input, transformation, output
 
-### Group
+### Collective
 
-**Input:**
+Input:
 
-- Touchscreen interaction on each participant's phone.
-- MY TURN, FINISH, and PASS buttons.
+- Participants entering Collective Mode.
+- Volunteering to start the drawing.
+- Selecting MY TURN.
+- Selecting PASS.
 - Drawing with a finger inside the circular canvas.
-- Selecting a colour from the shared colour palette.
-- Pressing the brush-size option to activate adjustment.
-- Tilting the phone from left to right to adjust brush size.
-- Plus and minus buttons to zoom.
-- Popping regular floating bubbles.
-- Popping version history bubbles.
-- END GROUP SESSION or RESET GROUP.
+- Selecting a local brush colour.
+- Adjusting local brush size through tilt or the slider.
+- Using the existing zoom and eraser controls.
+- Pressing FINISH.
+- Popping ordinary floating bubbles.
+- Exploring previous versions.
+- Shaking to pop version previews.
+- Voting YES or NO.
+- Participants entering, leaving, or disconnecting.
 
-**Transformation:**
+Transformation:
 
-- Drawing strokes are stored using normalized coordinates.
-- New contributions are added to the existing drawing.
-- Each successful contribution creates a saved version.
-- The current version number increases.
-- The updated artwork is shared with all connected phones.
-- Brush colour and brush size are shared settings.
-- Phone tilt adjusts the brush-size slider only when the brush-size interaction is active.
-- Zoom changes the displayed size of the drawing without changing its stored coordinates.
-- New version bubbles are introduced after a drawing update.
-- Popping a version bubble opens an individual preview without changing the shared artwork.
-- Popping a regular bubble increases the shared Group counter.
-- Ending the group resets the Group data.
+- Connected Collective participants are registered using temporary identifiers.
+- The starting volunteer is selected.
+- Participant numbers and turn order are established.
+- The current participant is identified.
+- Drawing permissions are restricted to the current participant.
+- A shared drawing lock prevents simultaneous drawing.
+- A waiting deadline determines when an inactive turn is passed.
+- Local drawing settings determine the colour and weight of new strokes.
+- Drawing strokes are stored using the existing normalized coordinate system.
+- Successful contributions update the shared artwork.
+- Updated drawings create version records.
+- Completed turns update the turn counter.
+- Temporary notifications communicate changes in the turn state.
+- The application advances to the next available participant.
+- The final artwork is displayed once all turns are complete.
+- Votes determine whether another drawing begins.
 
-**Output:**
+Output:
 
-- One shared circular drawing displayed on every connected phone.
-- A version counter and turn counter.
-- Shared colour and brush-size settings.
-- A centred drawing area with zoom controls.
-- Floating empty bubbles.
-- Floating version bubbles showing previous artwork.
-- Individual version previews with a dimmed or blurred background.
-- A collective Group bubble-pop counter.
-- A blank starting state after a group reset.
+- One shared artwork visible across all Collective phones.
+- Individual drawing tools that do not interfere with other participants.
+- A participant number.
+- A participant counter.
+- The current participant's number.
+- A visible waiting timer.
+- Personal turn notifications.
+- A shared drawing activity notification.
+- Temporary turn completion notifications.
+- Existing version history bubbles.
+- Existing ordinary floating bubbles.
+- The existing collective bubble-pop counter.
+- A completed collaborative artwork.
+- A moment to appreciate the finished artwork.
+- A shared voting interface.
+- A new drawing round if the group votes to continue.
 
-### Worldwide
+### Anonymous
 
-**Input:**
+Input:
 
 - Touchscreen interaction.
-- Selecting CONTRIBUTE or NEXT.
-- Drawing with a finger inside the circular canvas.
-- Selecting drawing colours and adjusting brush size.
-- Plus and minus zoom controls.
-- Popping empty floating bubbles.
-- Popping artwork bubbles.
-- Creating a drawing based on a written prompt.
-- Pressing FINISH.
+- Popping mystery bubbles.
+- Discovering existing artworks.
+- Responding to written prompts.
+- Selecting CONTRIBUTE or PASS.
+- Drawing with local colour and size settings.
+- Tilting to adjust brush size.
+- Using the existing zoom and eraser controls.
+- Shaking to create an independent prompt response.
+- Finishing a contribution.
 
-**Transformation:**
+Transformation:
 
-- The application randomly selects an existing drawing or written prompt.
-- Existing drawings can be viewed before deciding whether to contribute.
-- Contributions are stored as new versions of the selected artwork.
-- The current artwork is updated for future participants.
-- NEXT moves the participant to a new creation prompt.
-- New drawings are added to the Worldwide collection.
-- Written prompts are stored as text for future participants.
-- Artwork bubbles open other existing artworks.
-- Empty bubble pops increase the Worldwide counter.
-- No participant identity is stored or displayed publicly.
+- Mystery bubbles reveal different types of media.
+- Existing collaborative artworks can be developed further.
+- Written prompts lead to independent interpretations.
+- Free drawing bubbles allow new collaborative artworks to be created.
+- Contributions update the existing shared collection.
+- Local brush settings determine the appearance of each participant's strokes.
+- Bubble pops update the existing shared Anonymous counter.
 
-**Output:**
+Output:
 
-- Randomized existing drawings and written prompts.
-- A circular drawing interface.
-- A visible version number.
-- Floating artwork bubbles and regular empty bubbles.
-- New anonymous contributions.
-- A thank-you ending screen when someone finishes without contributing.
-- A collective Worldwide bubble-pop counter.
-- An evolving collection of anonymous drawings and prompts.
+- An evolving temporary collection of artworks and prompts.
+- Individual interpretations of the same prompts.
+- Existing artworks developed through different contributions.
+- Local drawing settings.
+- The existing mystery bubble discovery experience.
+- The existing Anonymous bubble-pop counter.
 
 ## How the shared system works
 
-The application will use p5.js and JavaScript for its interface and drawing interactions, along with p5-phone Share for synchronization between phones.
+The project should continue using p5.js, JavaScript, and the existing p5-phone Share system.
 
-The existing connection must be preserved.
+Current connection:
 
-Current setup:
+- Share server: https://p5-phone-share.npuckett.workers.dev
+- Room: a1-glade
+- App: bubble-pop
+- Connection: existing shareSetup() implementation.
+- Retention option: existing keep: true configuration.
 
-- Share server: `https://p5-phone-share.npuckett.workers.dev`
-- Room: `a1-glade`
-- App: `bubble-pop`
-- Existing connection: `shareSetup()`
-- Existing retention option: `keep: true`
+Do not change the server, room, app, or library version unless a specific technical issue is identified and discussed before making the change.
 
-There will be no additional server, external database, Firebase, Supabase, account system, or other storage service.
+Do not introduce another server, external database, account system, or storage platform.
 
-Both experiences will use the same room and connection. Their data will be separated through clearly named sections of the shared state.
+### Existing shared namespaces
 
-The shared state should be organized conceptually into:
+The internal shared namespaces should remain:
 
-- `group`: contains all Group artwork, versions, turn information, drawing settings, and Group bubble counter.
-- `worldwide`: contains the Worldwide artwork collection, version histories, written prompts, and Worldwide bubble counter.
+- group
+- worldwide
 
-The exact object structure can be finalized during implementation, but the separation must be maintained throughout development.
+Although the public names are Collective and Anonymous, the existing internal names should remain to preserve compatibility with the current code and shared artwork data.
 
-Switching between Group and Worldwide should not erase either experience's data.
+Do not rename these internal namespaces unnecessarily.
 
-### Group data
+### Collective shared data
 
-The Group section should contain:
+Collective should continue storing its existing shared information.
 
-- Current drawing strokes.
-- Saved previous drawing versions.
-- Current version number.
-- Turn count.
+This includes:
+
+- Current artwork strokes.
+- Artwork versions.
+- Version number.
+- Completed turn count.
 - Last action.
-- Shared brush colour.
-- Shared brush size.
-- Group bubble-pop counter.
-- Group session state.
+- Existing shared zoom setting.
+- Collective bubble-pop counter.
+- Existing session information.
 
-### Worldwide data
+Additional information will be required for the automated turn system.
 
-The Worldwide section should contain:
+This should conceptually include:
 
-- A collection of artwork records.
-- The current drawing for each artwork.
-- Previous versions of each artwork.
-- Written prompts.
+- Active Collective participants.
+- Temporary participant identifiers.
+- Participant numbers.
+- Participant entry order.
+- Current round identifier.
+- Current round state.
+- Turn queue.
+- Current participant identifier.
+- Current turn identifier.
+- Completed participant turns.
+- Current drawing lock.
+- Waiting deadline.
+- Last completed turn information.
+- Turn notification timing.
+- Appreciation period timing.
+- Voting eligibility.
+- Individual votes.
+- Voting deadline.
+- Final voting result.
+
+The exact data structure should be established after inspecting the current code and available p5-phone Share API.
+
+Avoid introducing duplicate state that could become inconsistent.
+
+For example, derive participant counts and vote totals from their underlying records where possible.
+
+Do not unnecessarily write these derived values into multiple shared locations.
+
+### Anonymous shared data
+
+The existing Anonymous shared data should remain unchanged wherever possible.
+
+This includes:
+
+- Artwork collection.
 - Artwork identifiers.
-- Version numbers.
-- Current artwork selection information where needed.
-- Worldwide bubble-pop counter.
+- Drawing strokes.
+- Artwork versions.
+- Existing written prompts.
+- Independent prompt responses.
+- Existing artwork history.
+- Existing bubble-pop counter.
 
-Each artwork should have its own identifier so that the application can distinguish one drawing from another.
+Do not introduce Collective participant information, turn queues, locks, or votes into the Anonymous artwork collection.
 
-A drawing record should conceptually contain:
+### Local data
 
-- A unique artwork ID.
-- Its current strokes.
-- Its version history.
-- Its current version number.
-- Its artwork type.
-- Any associated written prompt.
-- Its contribution history where needed.
+The following information should remain local to each participant's phone:
 
-A version record should preserve the drawing strokes and version number at the time the contribution was completed.
+- Selected brush colour in Collective.
+- Selected brush size in Collective.
+- Selected brush colour in Anonymous.
+- Selected brush size in Anonymous.
+- Current unfinished drawing strokes.
+- Current unfinished stroke.
+- Eraser state.
+- Brush-size adjustment activation.
+- Tilt baseline.
+- First-time brush instruction state.
+- Temporary internal participant identity where appropriate.
+- Individual bubble positions.
+- Individual pop animations.
+- Individual version previews.
+- Existing Anonymous discovery state.
+- Existing mode selection state.
 
-The drawing data should remain vector-based. The application should store stroke points, colours, and brush weights rather than rendering and storing screenshots of the drawings.
+These local interactions should not unnecessarily update the shared room.
 
-### Simultaneous Worldwide contributions
+Local settings can exist as ordinary JavaScript variables or local tool-state objects.
 
-More than one participant may receive the same artwork at the same time.
+Do not introduce browser local storage as part of this development phase.
 
-The application should attempt to preserve contributions as separate versions rather than allowing one person's work to automatically erase another person's contribution.
+### Local settings and shared artwork
 
-Where possible, each submitted contribution should be stored as its own record with a unique identifier. This reduces the likelihood of two participants writing to exactly the same shared data location.
+Brush colour and size should not be synchronized as active tool settings.
 
-If two participants receive the same starting version, their contributions can be treated as separate branches from that version. Each should remain identifiable through its version record, even though the application does not display contributor identities.
+However, each completed stroke must still contain:
 
-The current version pointer should update to the newest accepted contribution.
+- Its points.
+- Its colour.
+- Its brush weight.
+- Any other existing stroke information.
 
-If simultaneous updates conflict, the application may use the last accepted update as the current version. The p5-phone Share system uses last-write-wins synchronization, so fully transactional conflict resolution cannot be assumed.
+When the completed artwork is shared, everyone should see the same colours and stroke weights.
 
-Occasional overwriting is an acceptable fallback for this class playtest, but the implementation should prioritize preserving separate contributions where possible.
+Local brush settings must not affect the appearance of already completed strokes.
 
-The application does not need a complicated locking system or a system that prevents multiple people from receiving the same artwork.
+Changing a participant's selected brush size should not resize previously drawn strokes.
 
-### Retention and storage limits
+Changing their selected colour should not recolour previous artwork.
 
-The room only needs to remain functional for the remaining weeks of the semester.
+### Participant presence
 
-The existing `keep: true` option should be retained. According to the p5-phone Share documentation, room state can be kept after the last phone leaves for up to 30 days after the last change.
+Inspect the available p5-phone Share participant tracking examples and documentation.
 
-This is suitable for the project timeframe, but it is not permanent storage.
+Determine:
 
-The Worldwide collection will initially contain approximately three to five seed drawings, with a target maximum of approximately thirteen artworks during the playtest.
+- How connected participants are identified.
+- How participant counts are obtained.
+- Whether join and leave events are available.
+- Whether participant-specific metadata can be shared.
+- Whether a participant's current mode can be tracked.
+- Whether participant identifiers remain stable during reconnection.
+- How disconnected or inactive participants are detected.
+- How the system behaves when the last participant leaves.
 
-The exact maximum supported payload size for the existing Share room has not been established. The collection should therefore remain lightweight.
+Use the existing presence functionality where possible.
 
-To keep the shared state manageable:
+If the Share system only tracks room connections, create a separate lightweight Collective registration mechanism using the available shared participant information.
 
-- Store drawing strokes as coordinate data.
-- Store written prompts as plain text.
-- Avoid storing image files or rendered screenshots.
-- Keep the initial artwork collection small.
-- Avoid unnecessary copies of identical drawing data.
-- Preserve only the version history needed for the experience.
-- Test the actual shared-state size using the completed seed drawings and realistic contributions.
+Only introduce a heartbeat or additional inactivity mechanism if existing participant presence is insufficient.
 
-The room's retention is sufficient for the class project, even if the collection eventually expires.
+Do not add unnecessary frequent shared-state writes.
 
-### Anonymous participation
+The participant counter should be used during testing to confirm that the queue matches actual Collective participation.
 
-Neither experience requires participants to create an account or enter a username.
+### Round states
 
-No public contributor names or identities will be displayed.
+The automated Collective experience should use clearly defined round states.
 
-The Group version only needs to know the shared drawing and session information.
+Conceptually:
 
-The Worldwide version only needs enough information to manage contributions, versions, and artwork selection.
+1. Waiting for a starting volunteer.
+2. Waiting for the current participant to begin.
+3. Current participant drawing.
+4. Turn completion notification.
+5. Finished artwork appreciation.
+6. Voting.
+7. Finished drawing retained.
+8. Preparing another round.
 
-If internal identifiers are required to distinguish simultaneous contributions, they should not be presented as public identities.
+Only actions appropriate to the current state should be accepted.
 
-### Important synchronization distinction
+For example:
 
-Not every interaction needs to be shared.
+- Participants cannot draw while voting.
+- Participants cannot vote while someone is drawing.
+- A second volunteer cannot replace the accepted starting participant.
+- A completed turn cannot be submitted again.
+- A finished round cannot advance to another participant.
+- A previous round's timer cannot affect a new round.
 
-The main artwork, version history, counters, and shared drawing settings must synchronize through p5-phone Share.
+The actual state names can be finalized during implementation.
 
-Temporary visual interactions, such as the individual preview when someone pops a version bubble, can remain local to that phone.
+### Synchronization and conflict handling
 
-The position and movement of ordinary floating bubbles can also remain local. The collective counter is shared, so each successful empty-bubble pop updates the shared count.
+The automated turn system must be tested carefully because shared-state synchronization can involve delays and conflicting updates.
 
-The same principle applies to Worldwide artwork bubbles: their visual positions can be local, while the artwork they open must come from the shared Worldwide collection.
+Reliable participant counting does not automatically guarantee that shared state updates are atomic.
+
+The available Share functionality should be verified before deciding how turn transitions and vote results are written.
+
+Where possible:
+
+- Use stable participant identifiers.
+- Use unique round and turn identifiers.
+- Validate the current state before accepting an action.
+- Prevent duplicate FINISH and PASS actions.
+- Prevent duplicate votes.
+- Use shared deadlines rather than unrelated local countdowns.
+- Confirm ownership before allowing a participant to draw.
+- Confirm the current round before applying a transition.
+- Ignore stale notifications and timers.
+- Keep the artwork and turn transitions consistent.
+
+If needed, establish one temporary participant as the coordinator for shared queue transitions.
+
+This should happen internally and should not introduce a visible host role or require someone to facilitate the experience.
+
+If a coordinator disconnects, another eligible participant should be able to continue managing the shared state.
+
+The exact coordination mechanism must be based on the actual Share API.
+
+Do not claim that the turn system is completely protected against simultaneous writes until it has been tested.
+
+If the existing server cannot reliably support a particular automated interaction, explain the limitation before introducing a more complicated solution.
+
+The working drawing-lock version should remain available as a fallback.
+
+### Retention and temporary sessions
+
+Bubble Pop remains a temporary creative ecosystem.
+
+Do not introduce permanent artwork storage during this development phase.
+
+The current seed artwork files should remain unchanged.
+
+The existing room retention configuration should remain unchanged.
+
+The actual behaviour of the Share room when participants disconnect or return should be verified.
+
+The application must be able to recover from stale Collective participants, locks, timers, and voting states without accidentally erasing Anonymous artwork.
+
+Do not reset the entire shared room to begin another Collective drawing.
+
+Only reset the appropriate Collective round information.
 
 ## Limits
 
-- Use only the existing p5-phone Share server and `a1-glade` room.
-- Do not introduce another server, external database, or third-party storage service.
-- Keep one public GitHub Pages link with a Group/Worldwide selection screen.
-- Keep the Group and Worldwide shared data completely separate.
-- There will only be one Group room and one active group at a time.
-- Do not introduce group creation, room codes, or multiple group sessions.
-- Do not add accounts, usernames, or public contributor identities.
-- The project only needs to remain functional for the remainder of the semester.
-- The Worldwide collection should remain small, with approximately thirteen artworks or fewer expected.
-- Only drawings and written prompts are included in the Worldwide version.
-- Do not add voice recordings, videos, image uploads, or other media types.
-- The Group version should continue using manual turn-taking.
-- Do not automatically assign participants or introduce a complicated turn-management system.
-- Group version bubbles are for viewing previous versions only. They cannot restore or overwrite the current drawing.
-- Worldwide floating bubbles represent other artworks or empty popping bubbles, not version history.
-- The Group and Worldwide counters must remain separate.
-- The Group counter resets when a new group session starts.
-- The Worldwide counter accumulates and does not reset when individual participants leave.
-- The Group End Session action must not clear Worldwide data.
-- The drawing should continue using normalized stroke coordinates.
-- Zoom must not permanently modify the artwork.
-- The drawing remains centred when zoomed. Do not add panning.
-- Brush colour and brush size are shared settings in the Group experience.
-- Phone tilt only adjusts brush size while the brush-size adjustment interaction is active.
-- The Worldwide version should allow multiple people to receive the same artwork.
-- Prioritize preserving separate contributions, but accept last-write-wins conflicts if they cannot be avoided with the existing Share system.
-- Keep the code understandable and commented so I can follow and troubleshoot it.
-- Preserve existing working functionality wherever possible.
-- Do not make unrelated visual or structural changes.
-- Work in small, testable steps. Complete one step, explain the changes, and wait for me to test before moving to the next.
-- I will manually copy, paste, test, and upload all code to GitHub. Do not commit or upload anything on my behalf.
+- Use the latest working version of sketch.js as the starting point.
+- Preserve the existing working prototype.
+- Do not rebuild the application from scratch.
+- Do not redesign the opening screen.
+- Keep the names Collective and Anonymous.
+- Preserve the existing internal group and worldwide namespaces.
+- Preserve the existing Share server, room, and app.
+- Keep one public GitHub Pages link.
+- Do not introduce separate group rooms.
+- Do not add an account or username system.
+- Keep brush colours local.
+- Keep brush sizes local.
+- Preserve existing zoom behaviour.
+- Preserve normalized drawing coordinates.
+- Do not introduce panning.
+- Preserve the existing drawing palette.
+- Preserve the existing eraser.
+- Preserve the existing tilt interaction.
+- Add only the confirmed first-time tilt instructional pop-up.
+- Do not change the existing shake instructions.
+- Do not change the shake thresholds unless separately requested.
+- Preserve the existing floating bubble animations.
+- Preserve the existing version history interactions.
+- Preserve the existing bubble-pop counters.
+- Do not add an automated turn system to Anonymous.
+- Do not redesign Anonymous Mode.
+- Do not change the existing written prompts.
+- Do not replace or remove the existing seed artworks.
+- Do not change the existing Anonymous contribution rules.
+- Do not add a drawing time limit after a participant begins drawing.
+- Do not introduce personal "you're up next" notifications.
+- Do not add confirmation buttons to timed turn completion notifications.
+- Do not automatically begin another round without a vote.
+- Do not clear the finished artwork before participants have had a chance to appreciate it.
+- Do not introduce Priority 3 revisions.
+- Do not add sound effects.
+- Do not add a colour wheel.
+- Do not add local storage.
+- Do not add image uploads.
+- Do not add intentional sabotage interactions.
+- Do not introduce unrelated features.
+- Keep the existing visual identity.
+- Keep the code understandable and commented.
+- Do not unnecessarily remove or shorten working code.
+- Work through development one step at a time.
+- Test each step before continuing.
+- Provide complete copy-and-pasteable code directly in the chat.
+- Explain what was changed and what needs to be tested.
+- Do not provide only partial patches unless I specifically ask for them.
+- Do not commit, upload, or modify GitHub on my behalf.
+- I will manually copy, paste, test, and upload all code.
 
 ## How I will check it
 
 ### On my laptop
 
 - The opening screen displays correctly.
-- GROUP and WORLDWIDE lead to the correct experiences.
-- Both experiences use the same public link.
-- The Group and Worldwide data remain separate.
-- The shared room connects successfully.
-- The Group drawing appears correctly.
-- The version counter and turn count update.
-- The drawing tools appear and function.
-- The colour selection works.
-- The brush-size button opens the adjustment interaction.
-- The zoom buttons work.
-- Previous version bubbles display the correct drawings.
-- Version previews show the correct version number.
-- Regular bubbles pop and get replaced.
-- The Group counter increases.
-- The End Group Session button resets the Group data.
-- Worldwide artwork selection works.
+- Collective and Anonymous remain accessible.
+- The existing Share connection works.
+- The existing drawings appear correctly.
+- The browser console does not display new errors.
+- The drawing palette appears correctly.
+- Brush colour can be selected.
+- Brush size can be adjusted manually.
+- Zoom controls behave as before.
+- Existing artwork version previews work.
+- Existing floating bubbles work.
+- Existing counters remain visible.
+- The first-time tilt instructional pop-up displays correctly.
+- The GOT IT button dismisses the pop-up.
+- Buttons behind the instructional pop-up cannot be accidentally pressed.
+- The Collective participant counter appears correctly.
+- The turn notification layout is readable.
+- The turn completion message appears and disappears correctly.
+- The waiting timer is readable.
+- The final appreciation screen displays the finished artwork.
+- The voting controls and counters appear correctly.
+- The interface remains responsive at different screen sizes.
+
+### On two phones
+
+#### Local drawing tools
+
+- Select different brush colours on each phone.
+- Confirm that changing one colour does not affect the other phone.
+- Select different brush sizes on each phone.
+- Confirm that changing one brush size does not affect the other phone.
+- Adjust brush size using tilt.
+- Confirm that the other phone's brush size does not change.
+- Adjust brush size using the slider.
+- Confirm that local brush size remains independent.
+- Confirm that the correct stroke colours and sizes appear in shared artwork.
+- Confirm that existing zoom behaviour remains unchanged.
+- Repeat these tests in both Collective and Anonymous.
+
+#### Instructional pop-up
+
+- Open the brush-size interaction for the first time.
+- Confirm that the instruction appears.
+- Press GOT IT.
+- Confirm that the existing tilt adjustment works.
+- Close and reopen brush-size adjustment.
+- Confirm that the instruction does not appear again.
+- Switch between Collective and Anonymous.
+- Confirm that the instruction does not repeat during the same application session.
+- Confirm that another phone's instruction state remains independent.
+- Test with motion permissions denied.
+- Confirm that the manual brush-size slider still works.
+
+#### Collective drawing lock
+
+- Begin a drawing on Phone A.
+- Confirm that Phone B displays "someone is drawing right now".
+- Confirm that Phone B cannot start drawing.
+- Confirm that Phone B cannot pass another participant's turn.
+- Confirm that Phone B can still pop waiting bubbles.
+- Confirm that Phone B can still explore previous versions.
+- Finish the drawing on Phone A.
+- Confirm that the artwork updates correctly.
+- Confirm that the drawing lock releases.
+- Attempt nearly simultaneous MY TURN actions.
+- Confirm that only the correct participant can draw.
+- Test repeated FINISH and PASS inputs.
+- Confirm that the turn counter increases only once per completed turn.
+
+### On three or more phones
+
+#### Participant queue
+
+- Connect multiple phones to Collective.
+- Confirm that the participant counter matches the actual group.
+- Have one participant volunteer to start.
+- Confirm that the volunteer becomes Player 1.
+- Confirm that everyone else receives a unique number.
+- Confirm that all phones agree on the turn order.
+- Confirm that only the current participant can begin.
+- Confirm that a waiting participant cannot bypass the queue.
+- Confirm that no separate "you're up next" notification appears for waiting participants.
+
+#### Turn transitions
+
+- Complete a drawing contribution.
+- Confirm that the artwork updates across all phones.
+- Confirm that the artwork version increases.
+- Confirm that the completed turn count increases.
+- Confirm that the turn completion notification appears.
+- Confirm that the notification remains for approximately four seconds.
+- Confirm that it disappears automatically.
+- Confirm that the next participant receives the personal turn notification.
+- Confirm that the waiting timer begins after the completion notification.
+- Confirm that the turn notification remains until MY TURN, PASS, or timer expiry.
+- Confirm that pressing MY TURN stops the timer.
+- Confirm that drawing can continue beyond 30 seconds once started.
+
+#### Passing and inactivity
+
+- Have the current participant press PASS.
+- Confirm that the completed turn count increases.
+- Confirm that no new artwork version is created.
+- Confirm that the next participant is selected.
+- Allow another participant's waiting timer to expire.
+- Confirm that their turn is passed automatically.
+- Confirm that the queue advances only once.
+- Confirm that an expired timer cannot interrupt the next participant.
+
+#### Late participants
+
+- Begin a round with several participants.
+- Connect another phone halfway through the drawing.
+- Confirm that the participant counter updates.
+- Confirm that the new participant is added to the end of the queue.
+- Confirm that their number does not conflict with an existing participant.
+- Confirm that the current participant is not interrupted.
+- Confirm that the new participant eventually receives a turn.
+
+#### Leaving and reconnecting
+
+- Have a waiting participant switch to Anonymous.
+- Confirm that the Collective queue and counter update.
+- Confirm that Anonymous users are not counted as Collective participants.
+- Disconnect a participant before their turn.
+- Confirm that their position is skipped.
+- Disconnect the current participant before they begin drawing.
+- Confirm that the queue advances safely.
+- Disconnect a participant while they are drawing.
+- Confirm that the drawing lock eventually releases.
+- Confirm that the previous shared artwork remains intact.
+- Reconnect a participant.
+- Confirm that they can rejoin without duplicate registrations.
+- Test whether the system can recover if the participant coordinating transitions disconnects.
+
+#### Completing a drawing
+
+- Allow every participant to contribute or pass.
+- Confirm that the application recognizes when everyone is finished.
+- Confirm that the turn order does not automatically repeat.
+- Confirm that everyone sees the same finished artwork.
+- Confirm that drawing controls are disabled.
+- Confirm that the artwork remains clearly visible.
+- Confirm that the appreciation period occurs before voting.
+- Confirm that no unnecessary pop-up covers the final drawing.
+
+#### Voting
+
+- Confirm that YES and NO appear after the appreciation period.
+- Confirm that vote counters update across all phones.
+- Confirm that each participant can only submit one vote.
+- Confirm that rapid repeated presses do not create duplicate votes.
+- Confirm that the voting result is consistent across phones.
+- Test a YES majority.
+- Confirm that only one new round begins.
+- Confirm that the previous drawing is reset at the correct time.
+- Confirm that the next drawing allows a new volunteer.
+- Test a NO majority.
+- Confirm that the finished artwork remains visible.
+- Test a tied vote.
+- Confirm that the artwork remains finished.
+- Test participants who do not vote.
+- Confirm that voting does not remain open indefinitely.
+- Test someone disconnecting during voting.
+- Confirm that voting eligibility remains consistent.
+- Test someone joining during voting.
+- Confirm that they do not unexpectedly change the active voting group.
+
+### Final regression testing
+
+Test every existing interaction again after the automated turn system is completed.
+
+#### Collective
+
+- Existing drawing tools.
+- Local brush colour and size.
+- Existing zoom.
+- Existing eraser.
+- Shared drawing contributions.
+- Version history.
+- Version preview animations.
+- Shake-to-pop interaction.
+- Ordinary floating bubbles.
+- Collective bubble-pop counter.
+- Mode switching.
+- Participant queue.
+- Drawing lock.
+- Waiting timer.
+- Completion notifications.
+- Final artwork appreciation.
+- Voting.
+- New rounds.
+
+#### Anonymous
+
+- Existing seed artworks load.
+- Mystery bubbles flow across the screen.
+- Every mystery bubble displays a question mark.
+- Existing collaborative artworks can be opened.
+- Existing collaborative artworks can be contributed to.
 - Written prompts appear correctly.
-- Contributions create new versions.
-- New drawings can be added to the collection.
-- Artwork bubbles open the correct drawings.
-- The Worldwide counter increases.
-- The thank-you ending screen appears when someone finishes without contributing.
-- There are no major console errors.
+- Independent prompt responses remain separate.
+- Shaking opens the appropriate blank drawing canvas.
+- Free drawing bubbles work.
+- CONTRIBUTE and PASS work.
+- Local drawing colours work.
+- Local brush sizes work.
+- Existing zoom works.
+- Existing eraser works.
+- Existing contribution confirmation screens appear.
+- The Anonymous counter updates.
+- Switching modes does not erase the Anonymous collection.
 
-### On multiple phones
+### Group-size testing
 
-**Group:**
+Where possible, test with a group close to the intended exhibition size.
 
-- All phones connect to the same `a1-glade` room.
-- Everyone sees the same current drawing.
-- New contributions appear on every phone.
-- Version numbers update consistently.
-- The shared colour and brush-size settings update across phones.
-- Zoom works without permanently altering the drawing.
-- Phone tilt changes brush size only when the adjustment interaction is active.
-- Version history bubbles appear after new versions are created.
-- Popping a version bubble only displays a preview on the phone that popped it.
-- Other participants continue seeing the current artwork.
-- Regular bubble pops update the collective counter.
-- Ending the Group session clears Group data without affecting Worldwide data.
+Test approximately two to ten connected participants.
 
-**Worldwide:**
+Record:
 
-- Multiple phones receive artworks from the same Worldwide collection.
-- Participants can receive the same artwork.
-- Existing drawings can be viewed and contributed to.
-- Contributions are saved as new versions.
-- New drawings can be created from prompts.
-- Written prompts can be received by other participants.
-- Artwork bubbles open the correct artwork.
-- Participants can move between artworks.
-- Contributions do not require usernames.
-- The version number updates correctly.
-- The Worldwide bubble counter is consistent across phones.
-- The Worldwide collection remains available when participants leave and rejoin during the retention period.
+- Actual number of connected phones.
+- Number of participants displayed in the Collective queue.
+- Whether all phones agree on the current participant.
+- Whether the correct person receives each turn.
+- Whether anyone is incorrectly blocked.
+- Whether inactive participants are passed correctly.
+- Whether completed artwork updates consistently.
+- Whether the voting result is consistent.
+- Whether repeated rounds remain functional.
+- Whether the Anonymous collection remains unaffected.
 
-### During the playtest
-
-**Group:**
-
-- Observe whether people understand the drawing tools.
-- See whether participants use the colour options to distinguish contributions.
-- Observe whether the brush-size adjustment using phone tilt is intuitive.
-- See whether people use zoom to find more room to contribute.
-- Observe whether participants notice and pop previous version bubbles.
-- Ask whether seeing previous versions changes how they approach the current drawing.
-- Observe whether people continue using regular bubbles while waiting.
-- Record the collective bubble-pop counter and whether it encourages interaction.
-
-**Worldwide:**
-
-- Observe what participants do when they first receive a randomized drawing.
-- See whether they choose to contribute or move on.
-- Observe how they respond to written prompts.
-- See whether they create new drawings or prefer building on existing ones.
-- Observe whether people discover and open other artworks through floating bubbles.
-- Record whether the idea of leaving something behind is understandable.
-- See whether participants understand the anonymous nature of the experience.
-- Observe whether the version counter helps communicate the history of an artwork.
-- Record any technical issues involving simultaneous contributions or shared data.
+Record any synchronization limitations rather than claiming that the system is fully reliable without testing.
 
 ## Current implementation
 
-The existing repository is a p5.js phone project using p5-phone 1.15.0.
+The current Bubble Pop prototype already includes two functional modes, Collective and Anonymous.
 
-The main current files include:
-
-- `index.html` — Loads the p5.js environment and sketch.
-- `sketch.js` — Contains the current collaborative drawing prototype.
-- `plan.md` — Project description, decisions, limits, and development steps.
-- `references/` — Reference images and visual material.
-- `AGENTS.md` — Instructions for coding agents.
-
-The current `sketch.js` already includes:
+The existing implementation includes:
 
 - Responsive phone-sized canvas.
+- Existing mode selection screen.
+- Initial mode selection confirmation.
+- Motion permission handling.
+- Shared p5-phone connection.
 - Shared circular drawing area.
-- p5-phone Share connection.
-- Shared drawing strokes.
-- Normalized drawing coordinates.
-- Finger drawing on mobile.
-- MY TURN, FINISH, and PASS buttons.
-- Shared version and turn counters.
-- Connection status.
-- Floating bubbles that move around the screen.
-- Individual bubble-pop animations.
-- Persistent room configuration through `keep: true`.
+- Finger drawing.
+- Existing eight-colour palette.
+- Adjustable brush size.
+- Tilt-based brush-size adjustment.
+- Manual brush-size slider.
+- Eraser.
+- Zoom controls.
+- Existing MY TURN, FINISH, and PASS interactions.
+- Shared artwork version counter.
+- Shared turn counter.
+- Floating waiting bubbles.
+- Bubble-pop animations.
+- Collective version history bubbles.
+- Expanded version previews.
+- Shake-to-pop interactions.
+- Separate Collective and Anonymous counters.
+- Existing Anonymous seed artworks.
+- Written prompts.
+- Floating mystery bubbles.
+- Collaborative artwork contributions.
+- Independent prompt responses.
+- Free drawing bubbles.
+- Existing contribution confirmation screens.
+- Mode switching.
 
-The existing shared setup is:
+A local brush-colour fix and Collective drawing-lock implementation were previously developed.
 
-- Host: `https://p5-phone-share.npuckett.workers.dev`
-- Room: `a1-glade`
-- App: `bubble-pop`
+Before making changes, inspect the latest actual sketch.js to establish whether these changes have already been incorporated.
 
-The current shared state contains:
+Do not assume that previously generated code has been uploaded.
 
-- `strokes`
-- `version`
-- `turnCount`
-- `lastAction`
+If the latest version already contains these features, preserve and test them.
 
-The existing drawing system stores points, colours, and stroke thickness rather than rendered images.
+If it does not, implement them according to this plan.
 
-The current waiting bubbles are generated locally on each phone. Their positions and pop animations are not shared, although the updated version will introduce shared counters.
+The current repository should be treated as the source of truth for the working implementation once the latest code has been confirmed.
 
-The current prototype has been tested with five participants using their own phones. They successfully received and contributed to the same drawing.
-
-The previous playtest revealed that participants were conscious of the amount of space remaining in the drawing, adapted to the first person's contribution, and wanted more drawing options. Participants also suggested version history, different artwork bubbles, and a collective bubble-pop counter.
-
-These findings are the basis for the next development stage.
-
-The current sketch does not yet include the two-mode entry screen, the separate Worldwide collection, brush controls, zoom, visual version history, or the new counters.
+The latest code should not be replaced by an older prototype or reconstructed from the previous development plan.
 
 ## Changes and next steps
 
-The next development stage will focus on completing both versions without making the system unnecessarily complicated.
+### Priority 1 — Technical functionality
 
-### Group changes
+- Make brush colours local in both modes.
+- Make brush sizes local in both modes.
+- Preserve existing zoom behaviour.
+- Implement or verify the Collective drawing lock.
+- Display "someone is drawing right now" while another participant is drawing.
+- Prevent multiple participants from drawing simultaneously.
+- Add reliable Collective participant tracking.
+- Add a Collective participant counter.
+- Automatically assign participant numbers.
+- Establish a turn order after someone volunteers to start.
+- Add personal turn notifications.
+- Add a visible 30-second waiting timer.
+- Automatically pass inactive turns.
+- Add temporary turn completion notifications.
+- Handle participants joining and leaving.
+- Introduce a completed drawing state.
+- Add an uninterrupted appreciation period.
+- Add a shared majority voting system.
+- Allow another drawing round when the group votes YES.
+- Retain the finished artwork when the group does not continue.
+- Continue testing synchronization between multiple phones.
 
-- Add a starting screen or mode selection that leads into the Group experience.
-- Preserve the existing shared drawing and manual turn-taking system.
-- Add a selection of coordinated rainbow drawing colours.
-- Add shared brush-size controls.
-- Add a brush-size button and tilt-controlled slider.
-- Add plus and minus zoom buttons.
-- Preserve normalized coordinates and centred drawing behaviour.
-- Save a snapshot of the artwork after each successful contribution.
-- Add previous version bubbles to the floating bubble system.
-- Add individual version previews with a version label and temporary background dimming or blur.
-- Keep ordinary empty bubbles alongside version bubbles.
-- Add the collective Group bubble-pop counter.
-- Add an End Group Session button.
-- Ensure the Group reset does not affect Worldwide data.
+### Priority 2 — Interaction clarity
 
-### Worldwide changes
+- Add the first-time brush-size instructional pop-up.
+- Add the GOT IT confirmation button.
+- Preserve manual brush-size adjustment.
+- Preserve the existing tilt interaction.
+- Preserve the existing shake instructions.
+- Make the new turn information readable and understandable.
+- Keep waiting, drawing, completion, and voting states visually distinguishable.
+- Ensure new instructions match the existing Bubble Pop aesthetic.
+- Avoid unnecessary notifications.
 
-- Add the Worldwide entry option.
-- Create a small initial collection of approximately three to five seed drawings.
-- Support approximately thirteen artworks or fewer during the playtest.
-- Add artwork identifiers and separate version histories.
-- Add randomized drawing selection.
-- Add randomized written prompt selection.
-- Add CONTRIBUTE and NEXT options.
-- Add the drawing interface for contributing to existing artwork.
-- Allow participants to create new drawings based on prompts.
-- Add the ability to save new drawings and written prompts.
-- Add floating artwork bubbles that open other pieces of media.
-- Keep empty popping bubbles alongside artwork bubbles.
-- Display the current artwork's version number.
-- Add the collective Worldwide bubble-pop counter.
-- Add a thank-you ending screen for participants who finish without contributing.
-- Handle simultaneous contributions as safely as possible using the existing Share system.
+### Priority 3 — Excluded revisions
 
-### Shared application changes
+The following revisions will not be implemented:
 
-- Add one opening screen with Group and Worldwide options.
-- Organize shared state into separate Group and Worldwide sections.
-- Preserve the existing Share host, room, and app identifiers.
-- Ensure switching experiences does not clear the other experience's data.
-- Keep the overall interface consistent between the two modes.
-- Maintain anonymous participation.
-- Keep the project compatible with GitHub Pages and the existing phone setup.
+- Bubble-pop sound effects.
+- Colour wheel.
+- Local storage.
+- Importing saved drawings from participants' phones.
+- Intentional sabotage interactions.
+- Additional media types.
+- Additional Anonymous features.
+- Major visual redesigns.
 
 ## Steps
 
-Development should happen one step at a time. After each step, the code should be tested before moving forward. I will manually copy and paste the code into my project and upload it to GitHub.
+Development should happen one step at a time.
 
-### Step 1 — Inspect and establish the existing code
+After each step, provide the complete updated sketch.js directly in the chat, explain the specific changes, and provide a short testing checklist.
 
-Read the current `sketch.js`, `index.html`, and relevant p5-phone Share documentation.
+I will manually copy and paste the code into GitHub and test it before moving on.
 
-Understand the existing drawing system, shared state, turn-taking, bubble animations, and layout before making changes.
+Do not begin the next step until I have confirmed the results of the current step.
 
-Preserve the working Group prototype as the starting point.
+If a step introduces an issue, resolve it before continuing.
 
-Do not replace working functionality unnecessarily.
+Keep a working version available before introducing the next feature.
 
-### Step 2 — Establish the two-mode application
+### Step 1 — Inspect and establish the current working code
 
-Create the opening screen with GROUP and WORLDWIDE options.
+Read the latest:
 
-Set up separate code paths and shared-state sections for the two experiences.
+- sketch.js
+- index.html
+- plan.md
+- AGENTS.md, if present
+- Relevant p5-phone Share documentation and examples.
 
-Keep the existing server, room, and app identifiers.
+Establish which features already exist.
 
-Test that switching between modes works and that neither experience interferes with the other.
+Confirm whether the local brush-colour fix has been implemented.
 
-### Step 3 — Update the Group drawing tools
+Confirm whether the Collective drawing lock has been implemented.
 
-Add the rainbow-inspired colour palette.
+Identify how brush settings are currently read and updated.
 
-Add the brush-size button and tilt-controlled slider.
+Identify the existing drawing, finish, pass, and mode-switching functions.
 
-Make brush colour and brush size shared settings.
+Identify how participant presence is supported by the current Share library.
 
-Add plus and minus zoom controls.
+Identify which data is shared and which data is local.
 
-Test the drawing tools on actual phones, including the tilt interaction.
+Preserve the existing working prototype.
 
-### Step 4 — Add Group version history
+Do not make unrelated code changes.
 
-Save the current drawing before each successful contribution updates it.
+Testing:
 
-Keep previous versions available as view-only records.
+- Confirm that the current prototype still works.
+- Confirm that both modes can be entered.
+- Confirm that the existing Share connection works.
+- Record any existing errors or limitations.
+- Establish the current participant tracking capabilities.
 
-Add version history bubbles to the existing floating bubble system.
+Completion requirement:
 
-Create the preview interaction with the enlarged bubble, background dimming or blur, version number, timed display, and pop animation.
+The latest working code is understood and available as a stable starting point.
 
-Test that previews are individual and never replace the current shared drawing.
+### Step 2 — Make drawing colours and sizes local
 
-### Step 5 — Add Group bubble counter and session reset
+Inspect all references to brush colour and brush size.
 
-Add a shared Group bubble-pop counter.
+Ensure both settings are local in Collective and Anonymous.
 
-Make sure only regular empty bubble pops increase the count.
+Update the drawing tool access functions where necessary.
 
-Add an End Group Session button that clears the Group section of shared data.
+Ensure that palette selection indicators use local colour values.
 
-Test that the next session starts with a blank drawing, no previous versions, and a counter of zero.
+Ensure that brush-size controls use local size values.
 
-Ensure Worldwide data remains unchanged.
+Ensure that tilt only changes the local participant's brush size.
 
-### Step 6 — Build the Worldwide collection
+Ensure that stroke creation still records the selected colour and weight.
 
-Create the initial Worldwide artwork collection using a small number of seed drawings.
+Preserve existing zoom behaviour.
 
-Organize the shared data so each artwork has its own ID, current drawing, version number, and saved versions.
+Do not alter the existing artwork data structure.
 
-Add written prompt records.
+Do not change the visual interface.
 
-Keep the collection small and lightweight.
+Testing:
 
-Test that the collection can be accessed from multiple phones through the existing Share room.
+- Test different colours on two phones.
+- Test different brush sizes on two phones.
+- Test manual size adjustment.
+- Test tilt adjustment.
+- Confirm that completed strokes synchronize correctly.
+- Confirm that zoom behaves as before.
+- Repeat in both modes.
 
-### Step 7 — Build the Worldwide starting experience
+Completion requirement:
 
-Add randomized artwork and prompt selection.
+Neither brush colour nor brush size changes another participant's active drawing tools.
 
-Create the initial artwork viewing screen.
+### Step 3 — Verify or implement the Collective drawing lock
 
-Add CONTRIBUTE and NEXT.
+Inspect the previously developed drawing lock if present.
 
-Make sure the participant can view an artwork before deciding whether to contribute.
+Ensure only one participant can actively draw.
 
-Test the different entry paths.
+Ensure other participants cannot use MY TURN or PASS while a lock is active.
 
-### Step 8 — Add Worldwide contributions
+Add or verify the message:
 
-Allow participants to add to an existing drawing.
+"someone is drawing right now"
 
-Save each contribution as a new version.
+Ensure the drawing lock releases correctly after FINISH.
 
-Make the newest accepted version available to future participants.
+Handle disconnected participants without permanently blocking the group.
 
-Add the option to create a new drawing from a written prompt.
+Preserve existing waiting bubbles and version previews.
 
-Allow participants to leave written prompts for others.
+Testing:
 
-Test blank submissions and the thank-you ending screen.
+- Test with two phones.
+- Attempt simultaneous drawing.
+- Confirm that the message appears on the waiting phone.
+- Confirm that it does not appear on the drawing phone.
+- Finish the drawing.
+- Confirm that the lock releases.
+- Disconnect the drawing participant.
+- Confirm that the application can recover.
 
-### Step 9 — Add Worldwide floating bubbles
+Completion requirement:
 
-Create floating bubbles containing other randomized artworks.
+Collective supports reliable single-participant drawing with a visible activity notification.
 
-Allow participants to pop these bubbles and open another artwork.
+This version should remain available as a stable fallback before adding automated turns.
 
-Keep ordinary empty bubbles as a separate type of interaction.
+### Step 4 — Add the first-time tilt instructional pop-up
 
-Do not display version history inside Worldwide floating bubbles.
+Add the instructional message to the existing brush-size interaction.
 
-Test moving between multiple artworks.
+Add the GOT IT button.
 
-### Step 10 — Add Worldwide bubble counter
+Ensure the instruction state is local.
 
-Create a shared Worldwide counter.
+Ensure the message only appears once per application session.
 
-Increase it whenever someone pops a regular empty bubble.
+Preserve motion permission handling.
 
-Ensure the count is visible across multiple phones and is not reset when individual participants leave.
+Preserve manual slider adjustment.
 
-Keep it completely separate from the Group counter.
+Do not change shake interactions.
 
-### Step 11 — Test both experiences together
+Testing:
 
-Test both modes using the same public link and shared room.
+- Open the brush-size control for the first time.
+- Dismiss the instruction.
+- Test tilt adjustment.
+- Open the control again.
+- Confirm that the instruction does not repeat.
+- Switch modes.
+- Confirm that the instruction does not repeat.
+- Confirm that the pop-up does not trigger underlying drawing or buttons.
+- Test with motion permissions unavailable.
 
-Check that:
+Completion requirement:
 
-- Group and Worldwide data remain separate.
-- Both experiences can be entered and used.
-- Switching modes does not clear saved data.
-- Group resets do not affect Worldwide.
-- Worldwide contributions do not affect Group.
-- Both counters behave correctly.
-- Artwork and versions synchronize across phones.
-- The collection remains within a manageable shared-state size.
-- The experience works on actual phones, not just a laptop.
+Participants receive clear first-time instructions without changing the existing drawing interaction.
 
-### Step 12 — Final playtest preparation
+### Step 5 — Establish Collective participant tracking
 
-Prepare the final GitHub Pages link.
+Inspect the available p5-phone Share participant information.
 
-Create the initial Worldwide drawings and written prompts.
+Register active Collective participants using temporary identifiers.
 
-Test the opening screen, both experiences, drawing tools, bubble interactions, counters, and reset behaviour.
+Distinguish Collective participants from Anonymous participants.
 
-Make sure the application is understandable without extensive instructions.
+Add the participant counter.
 
-Record any limitations that remain, particularly around simultaneous Worldwide contributions and shared-state retention.
+Handle mode switching.
+
+Handle participants joining and leaving.
+
+Prevent duplicate registrations.
+
+Do not implement the full automated turn order until participant tracking has been verified.
+
+Testing:
+
+- Connect two or more phones.
+- Compare the displayed participant count with the actual count.
+- Switch one phone to Anonymous.
+- Confirm that the counter decreases.
+- Return to Collective.
+- Confirm that the counter increases.
+- Disconnect and reconnect a phone.
+- Confirm that stale participants do not remain indefinitely.
+- Verify consistency across phones.
+
+Completion requirement:
+
+The application can reliably distinguish and count active Collective participants.
+
+### Step 6 — Add automatic participant numbering and turn order
+
+Add the starting volunteer interaction.
+
+Display:
+
+"who wants to start?"
+
+Add the I'LL START button.
+
+Accept one starting volunteer.
+
+Assign the volunteer as Participant 1.
+
+Assign remaining participants numbers based on their order of entry.
+
+Store the turn sequence in shared state.
+
+Display each participant's own number.
+
+Display the current participant's number.
+
+Restrict MY TURN and PASS to the current participant.
+
+Integrate the queue with the existing drawing lock.
+
+Do not automatically repeat the queue when everyone has finished.
+
+Testing:
+
+- Test with at least three phones.
+- Have someone volunteer.
+- Confirm that everyone receives a unique number.
+- Confirm that the volunteer goes first.
+- Confirm that only the correct participant can draw.
+- Confirm that PASS advances to the next participant.
+- Attempt to volunteer simultaneously from two phones.
+- Confirm that only one starting participant is accepted.
+
+Completion requirement:
+
+Collective assigns and follows its own turn order without manual facilitation.
+
+### Step 7 — Add turn notifications and waiting timer
+
+Add the personal turn message:
+
+"it's your turn!"
+
+"press MY TURN to begin."
+
+Keep the message visible until the participant starts, passes, or the timer expires.
+
+Add the visible 30-second countdown.
+
+Stop the countdown when the participant starts drawing.
+
+Automatically pass inactive turns.
+
+Add the shared turn completion notification.
+
+Display the completed turn and the next participant.
+
+Use an approximately four-second notification duration.
+
+Do not add a confirmation button.
+
+Do not start the next participant's timer until the notification ends.
+
+Do not introduce separate "you're up next" messages for waiting participants.
+
+Testing:
+
+- Complete several consecutive turns.
+- Confirm that the correct phone receives the personal notification.
+- Confirm that starting the turn dismisses the notification.
+- Confirm that the countdown stops.
+- Continue drawing for more than 30 seconds.
+- Confirm that the drawing is not interrupted.
+- Pass a turn.
+- Confirm that the correct notification appears.
+- Allow a timer to expire.
+- Confirm that exactly one turn is passed.
+- Confirm that the completion notification disappears automatically.
+
+Completion requirement:
+
+Participants can understand and follow the entire turn system without outside instructions.
+
+### Step 8 — Handle late participants and disconnected participants
+
+Allow late participants to join the end of the existing queue.
+
+Keep existing participant numbers stable.
+
+Remove unavailable participants from future turns.
+
+Handle someone switching to Anonymous.
+
+Handle someone disconnecting before their turn.
+
+Handle someone disconnecting while drawing.
+
+Handle participants returning to Collective.
+
+Ensure stale timers and locks cannot advance an unrelated turn.
+
+Ensure the participant counter remains accurate.
+
+Testing:
+
+- Join during an active drawing.
+- Leave before an assigned turn.
+- Leave during an active turn.
+- Switch modes.
+- Disconnect and reconnect.
+- Confirm that the artwork remains intact.
+- Confirm that the remaining participants can continue.
+- Confirm that no duplicate participant numbers appear.
+
+Completion requirement:
+
+The automated turn system continues functioning as participants enter and leave.
+
+### Step 9 — Add drawing completion and appreciation
+
+Detect when every eligible participant has completed or passed their turn.
+
+Transition to a finished drawing state.
+
+Disable drawing actions.
+
+Display:
+
+"drawing is finished!"
+
+Keep the completed artwork visible.
+
+Add the proposed 10-second appreciation period.
+
+Do not immediately begin another drawing.
+
+Do not display voting controls until the appreciation period ends.
+
+Testing:
+
+- Complete a full turn sequence.
+- Confirm that the drawing stops accepting contributions.
+- Confirm that the queue does not repeat automatically.
+- Confirm that everyone sees the final artwork.
+- Confirm that the appreciation period lasts the intended duration.
+- Confirm that no intrusive notification obscures the completed artwork.
+- Test a round containing passed turns.
+- Test a round where every participant passes.
+
+Completion requirement:
+
+Every Collective drawing has a clear ending and a moment for participants to appreciate their work.
+
+### Step 10 — Add the next-round voting system
+
+After the appreciation period, display:
+
+"drawing is finished!"
+
+"start another round?"
+
+Add YES and NO buttons.
+
+Display shared vote counters.
+
+Restrict each eligible participant to one vote.
+
+Synchronize voting results.
+
+Handle participants leaving during voting.
+
+Prevent late arrivals from changing the current voting group.
+
+Apply the majority rule.
+
+Use the proposed 30-second voting deadline.
+
+Keep the completed artwork if no YES majority is reached.
+
+If YES receives a majority:
+
+- Finalize the vote.
+- Begin a new Collective round.
+- Reset the appropriate drawing-specific information.
+- Keep the participating group.
+- Allow a new starting volunteer.
+
+If NO wins or the vote does not reach a YES majority:
+
+- Keep the completed artwork.
+- Keep drawing actions unavailable.
+- Allow participants to return to the mode selection screen.
+
+Do not modify Anonymous data.
+
+Testing:
+
+- Test a YES majority.
+- Test a NO majority.
+- Test a tied vote.
+- Test incomplete voting.
+- Test repeated vote presses.
+- Test participants disconnecting during voting.
+- Confirm that all phones agree on the result.
+- Confirm that another round begins only once.
+- Confirm that a new volunteer can start the next drawing.
+- Confirm that Anonymous artwork remains unchanged.
+
+Completion requirement:
+
+Collective can end a drawing and allow the group to decide together whether to begin another.
+
+### Step 11 — Test the complete experience
+
+Test the entire Collective experience from beginning to end.
+
+Test:
+
+- Entering Collective.
+- Participant counting.
+- Volunteering.
+- Automatic participant numbering.
+- Receiving a turn.
+- Waiting.
+- Starting a drawing.
+- Passing.
+- Timer expiry.
+- Drawing lock.
+- Completing a contribution.
+- Artwork synchronization.
+- Version history.
+- Turn completion notifications.
+- Late participants.
+- Disconnected participants.
+- Completed artwork appreciation.
+- Voting.
+- Beginning another round.
+- Ending without another round.
+
+Then test Anonymous Mode in its entirety.
+
+Ensure the revisions have not interfered with its existing functionality.
+
+Test local drawing tools in both modes.
+
+Test the tilt instruction in both modes.
+
+Test the existing motion permissions.
+
+Check for console errors.
+
+Check shared-state consistency across multiple phones.
+
+Do not introduce new features during this step.
+
+Completion requirement:
+
+The complete experience is functional and the previously working interactions remain intact.
+
+### Step 12 — Final presentation preparation
+
+Confirm the final GitHub Pages link.
+
+Confirm that the QR code leads to the correct prototype.
+
+Ensure the latest stable code has been manually uploaded.
+
+Confirm that the intended number of participants can use the experience.
+
+Confirm that the application is understandable without manual turn assignment.
+
+Check that the participant counter helps identify connection issues.
+
+Check that the new notifications and voting interface remain visually consistent with Bubble Pop.
+
+Record the final implemented revisions.
+
+Document any remaining technical limitations.
+
+Document features that were intentionally left unchanged.
+
+Do not add last-minute features that could destabilize the working experience.
+
+The final version should prioritize reliability, clarity, and the existing creative concept.
 
 ## Public Horizon
 
-The larger idea behind Bubble Pop is an anonymous communication system where people can leave something behind for another person to discover.
+Bubble Pop explores how phones can become spaces for creative communication outside of conventional messaging and social media.
 
-Instead of communicating through direct messages or conventional social media, participants interact with pieces of media that move between people and change over time.
+The project creates a temporary creative ecosystem where participants can discover something created by someone else, contribute to it, and leave something behind for another person.
 
-The Group version explores how people can collectively develop one piece of media, even when they are using separate phones and taking turns.
+Collective explores a structured approach to collaboration. Individual contributions gradually develop into one shared creative outcome.
 
-The Worldwide version explores how this idea can extend beyond a particular group, allowing people to discover and contribute to an anonymous collection of drawings and prompts.
+Anonymous explores a more open approach to collaboration. Participants independently discover and contribute to an evolving collection of artworks and prompts.
 
-The project is inspired by the idea of *Exquisite Corpse*, where multiple people contribute to a creative work that develops beyond the intentions of any one individual.
+Playtest 2 demonstrated that both approaches offer different experiences.
 
-However, Bubble Pop also introduces the idea of discovering existing work, choosing whether to contribute, leaving something behind, and exploring other pieces of media through unexpected interactions.
+Participants appreciated the freedom and creative direction provided by Anonymous, while Collective encouraged them to consider how their individual decisions would affect the other participants and the finished artwork.
 
-The floating bubbles are an important part of this experience. They create a playful way of discovering previous versions or completely different pieces of media, while the act of popping them becomes another form of interaction.
+The automated turn system further develops Collective as a self-guided experience that can function without someone manually organizing the group.
 
-The project does not need to become a permanent or large-scale communication platform for this stage. The goal is to test the core experience with a manageable group and a small worldwide collection, using the existing p5-phone Share infrastructure.
+The final appreciation period provides a moment where participants can collectively recognize what they have created before deciding whether to begin again.
 
-Ultimately, Bubble Pop explores how something small left behind by one person can become something different through the contributions and discoveries of others.
+The voting interaction makes continuing the experience another collaborative decision.
+
+Although the playtest revealed other possible directions for the project, including playful sabotage and additional creative tools, this final development phase focuses on refining the existing interactions rather than expanding the project unnecessarily.
+
+Bubble Pop does not need to become a permanent or large-scale online platform.
+
+Its temporary nature is part of its identity.
+
+Ultimately, Bubble Pop explores how something small created by one person can become something different through the contributions, interpretations, and discoveries of others.
