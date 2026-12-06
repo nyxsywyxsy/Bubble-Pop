@@ -1,20 +1,23 @@
 /*
   BUBBLE POP
-  BUILD 1.5 — AUTOMATED COLLECTIVE TURNS
+  BUILD 1.6 — ROUND COMPLETION & VOTING
+
   A temporary creative ecosystem.
 
-  Changes from Build 1.4:
-  - Collective participant tracking and counter.
-  - Volunteer starting player and automated numbering.
-  - Host-coordinated turn queue.
-  - Personal turn notification and 30-second countdown.
-  - Automatic passing and four-second transition notices.
-  - Late arrivals and disconnection recovery.
-  - Local brushes, shared zoom and tilt tutorial preserved.
-  - Anonymous interactions preserved.
+  Changes from Build 1.5:
+  - Finished artwork displayed without obstructions.
+  - Completion message moved above the drawing.
+  - Five-second artwork appreciation period.
+  - Synchronized YES/NO voting.
+  - One vote per participant per round.
+  - Majority-based continuation.
+  - Additional rounds preserve the existing artwork.
+  - Final artwork remains visible when voting ends.
+  - Participant departure handling.
+  - Existing Collective and Anonymous interactions retained.
 
-  Development Steps 5–8.
-  Final artwork appreciation and voting: Build 1.6.
+  Development Steps 9–12.
+  Final device testing required.
 */
 
 const SHARE_HOST="https://p5-phone-share.npuckett.workers.dev";
@@ -68,10 +71,12 @@ const VERSION_PREVIEW_POP_TIME=550;
 const VERSION_PREVIEW_SHAKE_COOLDOWN=850;
 const VERSION_SHAKE_THRESHOLD=40;
 
-// Automated Collective turns
+// Collective turn and round settings
 
 const TURN_WAIT_MS=30000;
 const TURN_NOTICE_MS=4000;
+const APPRECIATION_MS=5000;
+const ROUND_RESULT_MS=4000;
 const PRESENCE_GRACE_MS=5000;
 const HOST_SETTLE_MS=750;
 
@@ -116,6 +121,8 @@ const DEFAULT_PROMPTS=[
 ];
 
 const FREE_DRAWING_PROMPT="Draw anything you'd like.";
+
+// Local application state
 
 let activeMode="menu";
 let drawingMode=false;
@@ -221,7 +228,7 @@ function setup(){
   showDesktopQr();
   updateLayout();
   createWaitingBubbles();
-  console.log("Bubble Pop Build 1.5 — Automated Collective Turns");
+  console.log("Bubble Pop Build 1.6 — Round Completion & Voting");
 }
 
 function shareReady(){
@@ -348,13 +355,9 @@ function draw(){
     ensureSharedStructure();
   }
 
-  // The Share host coordinates Collective even when
-  // viewing Anonymous or the mode selection screen.
-
   tickCollectiveHost();
 
   if(activeMode==="group"){updateCollectiveDrawingLock();}
-
   if(!tiltTutorialOpen){updateBrushSizeFromTilt();}
 
   if(activeMode==="menu"){
@@ -371,6 +374,15 @@ function draw(){
   }
 
   if(activeMode==="group"){
+
+    // Use the unobstructed final-artwork screen
+    // throughout appreciation, voting and completion.
+
+    if(isCollectiveFinalPhase(getTurnSystem())){
+      drawCollectiveFinalScreen();
+      return;
+    }
+
     syncVersionBubbles();
     drawHeader();
     drawCanvasCircle();
@@ -564,13 +576,20 @@ function returnToModes(){
   closeTiltTutorial();
   activeMode="menu";
   publishCollectivePresence();
-}// Layout
+}
+// Layout
 
 function updateLayout(){
-  const areaTop=activeMode==="group"?153:125;
-  const areaBottom=height-245;
-  const availableHeight=max(180,areaBottom-areaTop);
-  const baseDiameter=max(180,min(width-72,availableHeight*0.88));
+  const finalScreen=activeMode==="group"&&isCollectiveFinalPhase(getTurnSystem());
+
+  const areaTop=finalScreen?199:activeMode==="group"?153:125;
+  const areaBottom=finalScreen?height-130:height-245;
+
+  const availableHeight=max(finalScreen?40:180,areaBottom-areaTop);
+
+  const baseDiameter=finalScreen?
+    max(40,min(width-48,availableHeight*0.94)):
+    max(180,min(width-72,availableHeight*0.88));
 
   canvasArea={
     x:width/2,
@@ -616,6 +635,7 @@ function updateLayout(){
 
 function drawSmallTextButton(button,label){
   if(!button)return;
+
   push();
   rectMode(CORNER);
   stroke(BORDER);
@@ -632,6 +652,7 @@ function drawSmallTextButton(button,label){
 
 function drawButton(button,label){
   if(!button)return;
+
   push();
   rectMode(CORNER);
   noStroke();
@@ -646,6 +667,7 @@ function drawButton(button,label){
 
 function drawSecondaryButton(button,label){
   if(!button)return;
+
   push();
   rectMode(CORNER);
   stroke(BORDER);
@@ -662,6 +684,7 @@ function drawSecondaryButton(button,label){
 
 function drawDisabledCollectiveButton(button,label){
   if(!button)return;
+
   push();
   rectMode(CORNER);
   stroke("#333333");
@@ -711,11 +734,23 @@ function drawHeader(){
   const mine=q?.roster?.find(p=>p.id===bpEntry);
   const current=q?.roster?.find(p=>p.id===q.current);
 
-  text("Participants: "+roster.length,21,121);
-  text(mine?.number?"You: player "+mine.number:"Awaiting player number",21,136);
+  text(
+    "Participants: "+roster.length+
+    (q?.phase!=="lobby"&&q?" · Round "+(q.round||1):""),
+    21,121
+  );
+
+  text(
+    mine?.number?"You: player "+mine.number:"Awaiting player number",
+    21,136
+  );
 
   textAlign(RIGHT,TOP);
-  text(current?.number?"Current player: "+current.number:"",width-20,136);
+
+  text(
+    current?.number?"Current player: "+current.number:"",
+    width-20,136
+  );
 }
 
 // Drawing canvas
@@ -781,13 +816,16 @@ function drawStroke(strokeData,zoomOverride,targetArea){
   noFill();
 
   if(points.length===1){
+
     const px=area.x+(points[0].x-0.5)*area.baseDiameter*zoom;
     const py=area.y+(points[0].y-0.5)*area.baseDiameter*zoom;
 
     noStroke();
     fill(strokeData.color||WHITE);
     circle(px,py,strokeData.weight||4);
+
   }else{
+
     beginShape();
 
     for(const point of points){
@@ -910,6 +948,7 @@ function drawZoomButton(button,label,enabled){
   strokeWeight(1);
   fill(enabled?PAPER:"#080808");
   rect(button.x,button.y,button.w,button.h,7);
+
   noStroke();
   fill(enabled?WHITE:"#555555");
   textAlign(CENTER,CENTER);
@@ -918,7 +957,7 @@ function drawZoomButton(button,label,enabled){
   pop();
 }
 
-// Existing first-time tilt tutorial
+// First-time tilt tutorial
 
 function openTiltTutorial(){
   mouseReleased();
@@ -1459,6 +1498,7 @@ function updateVersionBubbles(){
     b.y-=b.speed;
     b.x+=sin(frameCount*0.6+b.phase)*b.drift;
     b.rotation+=b.rotationSpeed;
+
     b.x=constrain(b.x,b.size/2,width-b.size/2);
 
     if(b.y<-b.size){versionBubbles.splice(i,1);}
@@ -1818,11 +1858,7 @@ function deviceShaken(){
     anonymousLastShake=millis();
     beginIndependentResponse();
   }
-}// COLLECTIVE PRESENCE AND HOST-COORDINATED TURNS
-
-// Each phone publishes its own mode and requests.
-// Only the Share host advances the queue and commits
-// finished Collective contributions.
+}// COLLECTIVE PRESENCE
 
 function publishCollectivePresence(){
   if(!window.me){return;}
@@ -1866,20 +1902,171 @@ function freshTurnSystem(){
     turnId:null,
     deadline:0,
     notice:null,
-    emptySince:0
+    emptySince:0,
+    round:1,
+    voteId:null,
+    appreciationUntil:0,
+    voteResult:null,
+    restartAt:0
   };
 }
+
+// ROUND COMPLETION AND VOTING
+
+function isCollectiveFinalPhase(q){
+  return [
+    "complete",
+    "appreciation",
+    "voting",
+    "restart",
+    "ended"
+  ].includes(q?.phase);
+}
+
+function collectiveVoteCounts(q){
+  const roster=q?.roster||[];
+
+  const yes=roster.filter(p=>p.vote==="yes").length;
+  const no=roster.filter(p=>p.vote==="no").length;
+
+  return{
+    yes,
+    no,
+    total:roster.length,
+    cast:yes+no
+  };
+}
+
+// Begin five uninterrupted seconds of appreciation.
+
+function beginCollectiveAppreciation(q,now){
+  q.phase="appreciation";
+  q.current=null;
+  q.turnId=null;
+  q.deadline=0;
+  q.notice=null;
+
+  q.round=Number(q.round)||1;
+  q.voteId=worldwideId();
+  q.appreciationUntil=now+APPRECIATION_MS;
+  q.voteResult=null;
+  q.restartAt=0;
+
+  q.roster.forEach(p=>{
+    p.vote=null;
+  });
+}
+
+// Each participant can submit one vote per round.
+
+function requestCollectiveVote(choice){
+  const q=getTurnSystem();
+  const mine=q?.roster?.find(p=>p.id===bpEntry);
+
+  if(
+    !window.shareConnected||
+    activeMode!=="group"||
+    q?.phase!=="voting"||
+    !mine||
+    mine.vote||
+    bpPending||
+    !["yes","no"].includes(choice)
+  ){
+    return;
+  }
+
+  bpPending={
+    id:worldwideId(),
+    type:"vote",
+    session:q.session,
+    voteId:q.voteId,
+    choice,
+    at:Date.now()
+  };
+
+  publishCollectivePresence();
+}
+
+// Only the Share host records votes and determines
+// the outcome.
+
+function updateCollectiveVoting(q,map,now){
+
+  for(const p of q.roster){
+
+    const r=map.get(p.id)?.bpRequest;
+
+    if(
+      !p.vote&&
+      r?.type==="vote"&&
+      r.session===q.session&&
+      r.voteId===q.voteId&&
+      ["yes","no"].includes(r.choice)
+    ){
+      p.vote=r.choice;
+    }
+  }
+
+  const c=collectiveVoteCounts(q);
+
+  if(!c.total){return;}
+
+  const yesWins=c.yes>c.total/2;
+  const noWins=c.no>c.total/2;
+
+  // A strict majority wins immediately.
+  // If everybody has voted and neither side has
+  // a majority, the tied result ends the drawing.
+
+  if(yesWins||noWins||c.cast===c.total){
+
+    q.voteResult={
+      ...c,
+      choice:yesWins?"yes":"no",
+      tie:!yesWins&&!noWins
+    };
+
+    q.phase=yesWins?"restart":"ended";
+    q.restartAt=yesWins?now+ROUND_RESULT_MS:0;
+  }
+}
+
+// Continue the same artwork in another round.
+
+function restartCollectiveRound(q,now){
+
+  const next=q.roster.find(p=>!p.missingSince);
+
+  if(!next){return;}
+
+  q.round=(Number(q.round)||1)+1;
+
+  q.roster.forEach(p=>{
+    p.done=false;
+    p.vote=null;
+  });
+
+  q.voteId=null;
+  q.voteResult=null;
+  q.restartAt=0;
+  q.appreciationUntil=0;
+
+  // The artwork, versions, turn count and zoom
+  // are deliberately not reset.
+
+  beginCollectiveReady(q,next,now);
+}
+
+// COLLECTIVE TURN MANAGEMENT
 
 function nextCollectivePlayer(q){
   return q.roster.find(p=>!p.done&&!p.missingSince)||null;
 }
 
 function beginCollectiveReady(q,p,now){
+
   if(!p){
-    q.phase="complete";
-    q.current=null;
-    q.turnId=null;
-    q.deadline=0;
+    beginCollectiveAppreciation(q,now);
     return;
   }
 
@@ -1899,7 +2086,7 @@ function requestFor(p,q,type){
     r:null;
 }
 
-// Complete exactly one turn and create the transition message.
+// Complete exactly one drawing turn.
 
 function completeCollectiveTurn(q,group,kind,marks,now){
   const player=q.roster.find(p=>p.id===q.current);
@@ -1950,8 +2137,8 @@ function completeCollectiveTurn(q,group,kind,marks,now){
 }
 
 // HOST UPDATE LOOP
-// This runs in every application mode, but only the
-// automatically assigned Share host writes queue changes.
+// The Share host coordinates turns and voting
+// even when currently in Anonymous or the menu.
 
 function tickCollectiveHost(){
   const now=Date.now();
@@ -1990,14 +2177,11 @@ function tickCollectiveHost(){
 
   const original=JSON.stringify(q);
 
-  // Allow presence updates to settle after someone joins,
-  // disconnects or becomes the new Share host.
-
   if(now-bpPresenceChangedAt<HOST_SETTLE_MS){
     return;
   }
 
-  // Track temporarily absent participants.
+  // Temporarily retain disconnected participants.
 
   for(const p of q.roster){
 
@@ -2007,9 +2191,6 @@ function tickCollectiveHost(){
       p.missingSince=now;
     }
   }
-
-  // If the previous group has completely left, prepare
-  // a new lobby without clearing the Anonymous collection.
 
   const allOldGone=
     q.roster.length>0&&
@@ -2027,9 +2208,6 @@ function tickCollectiveHost(){
     q.roster.every(p=>!map.has(p.id))
   ){
 
-    // Wait for the reconnection grace period before
-    // mixing a new group into an old session.
-
     if(JSON.stringify(q)!==original){
       group.turnSystem=q;
     }
@@ -2037,7 +2215,8 @@ function tickCollectiveHost(){
     return;
   }
 
-  // Remove participants whose grace period has expired.
+  // Remove people who have left Collective
+  // after the existing reconnection grace period.
 
   const expired=q.roster.filter(
     p=>p.missingSince&&now-p.missingSince>=PRESENCE_GRACE_MS
@@ -2054,7 +2233,7 @@ function tickCollectiveHost(){
     p=>!expired.some(e=>e.id===p.id)
   );
 
-  // Register new arrivals at the end of the queue.
+  // Late arrivals join the end of the queue.
 
   for(const person of live){
 
@@ -2064,12 +2243,13 @@ function tickCollectiveHost(){
         id:person.bpEntry,
         number:q.phase==="lobby"?0:q.nextNumber++,
         done:false,
-        missingSince:0
+        missingSince:0,
+        vote:null
       });
     }
   }
 
-  // LOBBY: wait for a volunteer.
+  // LOBBY
 
   if(q.phase==="lobby"){
 
@@ -2078,8 +2258,6 @@ function tickCollectiveHost(){
     );
 
     if(volunteers.length){
-
-      // Resolve simultaneous volunteers consistently.
 
       volunteers.sort(
         (a,b)=>
@@ -2102,8 +2280,8 @@ function tickCollectiveHost(){
 
       q.nextNumber=q.roster.length+1;
 
-      // A completely new group begins a fresh drawing
-      // when someone volunteers. Anonymous is untouched.
+      // Reset artwork only for a completely new group
+      // beginning a new session, not additional rounds.
 
       group.strokes=[];
       group.versions=[];
@@ -2115,8 +2293,7 @@ function tickCollectiveHost(){
       beginCollectiveReady(q,first,now);
     }
 
-  // READY: the assigned participant has 30 seconds
-  // to begin drawing or pass.
+  // READY
 
   }else if(q.phase==="ready"){
 
@@ -2143,7 +2320,7 @@ function tickCollectiveHost(){
       completeCollectiveTurn(q,group,"timeout",null,now);
     }
 
-  // DRAWING: there is no time limit.
+  // DRAWING — no drawing time limit.
 
   }else if(q.phase==="drawing"){
 
@@ -2153,8 +2330,7 @@ function tickCollectiveHost(){
       completeCollectiveTurn(q,group,"finished",r.marks,now);
     }
 
-  // TRANSITION: show a timed completion notice,
-  // then activate the next available participant.
+  // TURN TRANSITION
 
   }else if(q.phase==="transition"&&now>=q.notice.until){
 
@@ -2166,14 +2342,36 @@ function tickCollectiveHost(){
 
     }else if(!q.roster.some(p=>!p.done&&p.missingSince)){
 
-      // No automatic repeating turns.
-      // The voting system will be added in Build 1.6.
-
       beginCollectiveReady(q,null,now);
     }
-  }
 
-  // Only write queue state when something changes.
+  // Support an already-completed Build 1.5 session.
+
+  }else if(q.phase==="complete"){
+
+    beginCollectiveAppreciation(q,now);
+
+  // FIVE-SECOND APPRECIATION
+
+  }else if(
+    q.phase==="appreciation"&&
+    now>=q.appreciationUntil
+  ){
+
+    q.phase="voting";
+
+  // MAJORITY VOTING
+
+  }else if(q.phase==="voting"){
+
+    updateCollectiveVoting(q,map,now);
+
+  // ADDITIONAL ROUND
+
+  }else if(q.phase==="restart"&&now>=q.restartAt){
+
+    restartCollectiveRound(q,now);
+  }
 
   if(!getTurnSystem()||JSON.stringify(q)!==original){
     group.turnSystem=q;
@@ -2200,9 +2398,6 @@ function ownsCollectiveDrawingLock(){
     q.current===bpEntry&&
     q.turnId===bpActiveTurn;
 }
-
-// Publish a request through the participant's own me data.
-// The request remains available until accepted or outdated.
 
 function requestCollectiveAction(type,marks){
   const q=getTurnSystem();
@@ -2249,9 +2444,6 @@ function resetCollectiveLocalDrawing(){
   closeTiltTutorial();
 }
 
-// Synchronize the local drawing interface with
-// the host-confirmed turn state.
-
 function updateCollectiveDrawingLock(){
   if(!window.shareConnected){return;}
 
@@ -2271,20 +2463,43 @@ function updateCollectiveDrawingLock(){
     }
   }
 
-  if(
-    bpPending&&(
+  // Clear acknowledged or outdated requests.
+
+  if(bpPending){
+
+    const mine=q.roster.find(p=>p.id===bpEntry);
+
+    const stale=
       bpPending.session!==q.session||
+      !mine||
       (
+        bpPending.type==="vote"?
+
+          q.phase!=="voting"||
+          bpPending.voteId!==q.voteId||
+          !!mine.vote:
+
         bpPending.type==="volunteer"?
+
           q.phase!=="lobby":
+
           bpPending.turnId!==q.turnId||
           q.phase==="transition"||
-          q.phase==="complete"||
+          isCollectiveFinalPhase(q)||
           (bpPending.type==="start"&&q.phase==="drawing")
-      )
-    )
-  ){
-    clearCollectiveRequest();
+      );
+
+    if(stale){clearCollectiveRequest();}
+  }
+
+  // Close overlays so everyone can appreciate
+  // the artwork without obstructions.
+
+  if(isCollectiveFinalPhase(q)){
+    activeVersionPreview=null;
+    closeTiltTutorial();
+    brushAdjustmentActive=false;
+    brushPermissionPending=false;
   }
 
   const mine=q.phase==="drawing"&&q.current===bpEntry;
@@ -2304,9 +2519,6 @@ function updateCollectiveDrawingLock(){
 
     resetCollectiveLocalDrawing();
   }
-
-  // Prevent version bubbles from an old drawing
-  // carrying forward into a new blank drawing.
 
   if(q.phase==="ready"&&Number(getGroupState()?.version)===0){
     seenVersionIds.clear();
@@ -2338,15 +2550,13 @@ function finishTurn(){
   }
 
   mouseReleased();
-
   requestCollectiveAction("finish",localStrokes);
 }
 
-// Collective notifications
+// Collective turn notifications
 
 function drawCollectiveDrawingNotice(){
   const q=getTurnSystem();
-
   let lines=[];
 
   if(!window.shareConnected||!q){
@@ -2391,15 +2601,9 @@ function drawCollectiveDrawingNotice(){
     if(n){
       lines.push("player "+n.number+" is up next");
     }
-
-  }else if(q.phase==="complete"){
-
-    lines=["drawing is finished!"];
   }
 
-  if(!lines.length||activeVersionPreview){
-    return;
-  }
+  if(!lines.length||activeVersionPreview){return;}
 
   push();
 
@@ -2436,7 +2640,155 @@ function drawCollectiveDrawingNotice(){
   pop();
 }
 
-// Collective footer
+// FINISHED ARTWORK SCREEN
+// The drawing remains unobstructed.
+// No floating bubbles, drawing controls or modal
+// messages are displayed over the artwork.
+
+function drawCollectiveFinalScreen(){
+
+  const q=getTurnSystem();
+
+  drawHeader();
+  drawCircleBackground();
+  drawSharedArtwork();
+
+  push();
+
+  noStroke();
+  fill(WHITE);
+  textAlign(CENTER,CENTER);
+  textSize(17);
+
+  // Completion message positioned above the bubble.
+
+  text("drawing is finished!",width/2,161);
+
+  textSize(12);
+  fill(MUTED);
+
+  const counts=q.voteResult||collectiveVoteCounts(q);
+
+  if(q.phase==="voting"){
+
+    text("start another round?",width/2,182);
+
+    const mine=q.roster.find(p=>p.id===bpEntry);
+
+    const canVote=
+      window.shareConnected&&
+      mine&&
+      !mine.vote&&
+      !bpPending;
+
+    const yesLabel=
+      "YES · "+counts.yes+(mine?.vote==="yes"?" ✓":"");
+
+    const noLabel=
+      "NO · "+counts.no+(mine?.vote==="no"?" ✓":"");
+
+    if(canVote){
+
+      drawButton(leftButton,yesLabel);
+      drawButton(rightButton,noLabel);
+
+    }else{
+
+      if(mine?.vote==="yes"){
+        drawSecondaryButton(leftButton,yesLabel);
+      }else{
+        drawDisabledCollectiveButton(leftButton,yesLabel);
+      }
+
+      if(mine?.vote==="no"){
+        drawSecondaryButton(rightButton,noLabel);
+      }else{
+        drawDisabledCollectiveButton(rightButton,noLabel);
+      }
+    }
+
+    noStroke();
+    fill(MUTED);
+    textAlign(CENTER,CENTER);
+    textSize(11);
+
+    text(
+      counts.cast+" of "+counts.total+" participants voted",
+      width/2,
+      height-103
+    );
+
+    text(
+      !window.shareConnected?"Reconnecting...":
+      mine?.vote?"Vote recorded.":
+      bpPending?"Submitting vote...":
+      !mine?"Joining the group...":
+      "Majority vote wins.",
+      width/2,
+      height-21
+    );
+
+  }else if(q.phase==="restart"){
+
+    // A short result screen before the next round.
+
+    text("another round is starting!",width/2,182);
+
+    text(
+      "YES "+counts.yes+" · NO "+counts.no,
+      width/2,
+      height-75
+    );
+
+    text(
+      "Keep building on your artwork.",
+      width/2,
+      height-48
+    );
+
+  }else if(q.phase==="ended"){
+
+    // The final artwork stays displayed indefinitely
+    // until the participant chooses to leave.
+
+    text("thank you for creating together",width/2,182);
+
+    text(
+      "YES "+counts.yes+" · NO "+counts.no,
+      width/2,
+      height-75
+    );
+
+    text(
+      q.voteResult?.tie?
+        "Tie — this drawing is complete.":
+        "This drawing is complete.",
+      width/2,
+      height-48
+    );
+
+    text(
+      "Return to MODES whenever you're ready.",
+      width/2,
+      height-21
+    );
+
+  }else{
+
+    // Five-second appreciation state.
+    // No voting buttons are displayed yet.
+
+    text(
+      "enjoy what you've made together",
+      width/2,
+      182
+    );
+  }
+
+  pop();
+}
+
+// Collective footer during active rounds
 
 function drawFooter(){
   const q=getTurnSystem();
@@ -2541,13 +2893,11 @@ function worldwidePrompts(){
 
 function worldwideArtwork(id){
   if(!id){return null;}
-
   return worldwideArtworks().find(artwork=>artwork.id===id)||null;
 }
 
 function worldwidePick(items){
   if(!items.length){return null;}
-
   return items[Math.floor(Math.random()*items.length)];
 }
 
@@ -2557,7 +2907,6 @@ function anonymousShuffle(items){
   for(let i=shuffled.length-1;i>0;i--){
     const j=Math.floor(Math.random()*(i+1));
     const temporary=shuffled[i];
-
     shuffled[i]=shuffled[j];
     shuffled[j]=temporary;
   }
@@ -2580,8 +2929,7 @@ function isPromptResponse(artwork){
 
 function getArtworkPrompt(artwork){
   if(!artwork){return"";}
-
-  return artwork.prompt||"";
+  return(artwork.prompt||"");
 }
 
 function synchronizeOriginalPrompts(){
@@ -2600,7 +2948,7 @@ function synchronizeOriginalPrompts(){
   }
 }
 
-// Import existing seed artwork files.
+// Import existing starting artwork files
 
 async function prepareWorldwide(){
   if(!window.shareConnected||!ensureSharedStructure()){
@@ -3765,7 +4113,6 @@ function worldwideFinish(){
   }else{
 
     worldwideMessage="Unable to identify this contribution.";
-
     return;
   }
 
@@ -3994,7 +4341,6 @@ function cancelAnonymousDrawing(){
 function anonymousPress(x,y){
 
   if(tiltTutorialOpen){
-
     handleTiltTutorialPress(x,y);
     return;
   }
@@ -4134,8 +4480,6 @@ function anonymousPress(x,y){
 }
 
 // COLLECTIVE INPUT
-// All Collective turn actions are now requests
-// validated against the host-confirmed turn state.
 
 function collectivePress(x,y){
 
@@ -4152,6 +4496,31 @@ function collectivePress(x,y){
     return;
   }
 
+  const q=getTurnSystem();
+
+  // During appreciation, voting and final display,
+  // only the relevant controls are interactive.
+
+  if(isCollectiveFinalPhase(q)){
+
+    if(insideButton(x,y,modeButton)){
+      returnToModes();
+      return;
+    }
+
+    if(q.phase==="voting"){
+
+      if(insideButton(x,y,leftButton)){
+        requestCollectiveVote("yes");
+
+      }else if(insideButton(x,y,rightButton)){
+        requestCollectiveVote("no");
+      }
+    }
+
+    return;
+  }
+
   if(activeVersionPreview){
 
     if(!window.sensorsEnabled){
@@ -4161,8 +4530,7 @@ function collectivePress(x,y){
     return;
   }
 
-  // Avoid duplicate actions while awaiting
-  // confirmation of a submitted request.
+  // Avoid duplicate requests.
 
   if(bpPending){
     return;
@@ -4178,7 +4546,8 @@ function collectivePress(x,y){
     return;
   }
 
-  // Waiting participants retain their local tools.
+  // Local drawing tools remain available
+  // while waiting for an active turn.
 
   if(handleToolControlPress(x,y)){
     return;
@@ -4193,7 +4562,7 @@ function collectivePress(x,y){
     return;
   }
 
-  // Buttons take priority over drifting bubbles.
+  // Turn buttons take priority over floating bubbles.
 
   if(insideButton(x,y,leftButton)){
 
@@ -4219,8 +4588,6 @@ function collectivePress(x,y){
 
     return;
   }
-
-  // Existing waiting and version bubble interactions.
 
   if(!drawingMode){
 
@@ -4253,8 +4620,8 @@ function collectivePress(x,y){
     }
   }
 
-  // Only the current drawing participant may
-  // begin new strokes.
+  // Only the assigned drawing participant
+  // can make changes to the current artwork.
 
   if(
     drawingMode&&
@@ -4328,9 +4695,6 @@ function mouseDragged(){
   ){
     return;
   }
-
-  // Prevent drawing after submission, disconnection
-  // or loss of the assigned Collective turn.
 
   if(
     activeMode==="group"&&
@@ -4416,7 +4780,8 @@ function addDrawingPoint(x,y){
 
   const zoom=constrain(
     Number(getActiveToolSettings().zoomLevel)||MAX_ZOOM,
-    MIN_ZOOM,MAX_ZOOM
+    MIN_ZOOM,
+    MAX_ZOOM
   );
 
   const baseDiameter=canvasArea.baseDiameter;
@@ -4453,5 +4818,5 @@ function windowResized(){
 }
 
 // ==================================================
-// END OF BUBBLE POP BUILD 1.5
+// END OF BUBBLE POP BUILD 1.6
 // ==================================================
