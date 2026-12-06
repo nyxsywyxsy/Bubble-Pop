@@ -1,15 +1,20 @@
 
 /*
   BUBBLE POP
-  BUILD 1.2 — LOCAL BRUSH COLOUR & SIZE
+  BUILD 1.3 — COLLECTIVE DRAWING LOCK
 
   A temporary creative ecosystem.
 
-  Changes from Build 1.1:
-  - Local brush colours in both modes.
-  - Local brush sizes in both modes.
+  Changes from Build 1.2:
+  - Shared Collective drawing lock.
+  - Drawing-in-progress notification.
+  - MY TURN and PASS disabled while another person draws.
+  - Automatic lock release and expiry recovery.
+  - Local brush colours and sizes preserved.
   - Existing zoom behaviour preserved.
-  - All existing interactions preserved.
+  - Anonymous interactions unchanged.
+
+  Development Step 3.
 */
 
 // SHARE CONNECTION
@@ -17,7 +22,28 @@
 const SHARE_HOST="https://p5-phone-share.npuckett.workers.dev";
 const SHARE_ROOM="a1-glade";
 const SHARE_APP="bubble-pop";
-const INITIAL_SHARED_STATE={group:{strokes:[],version:0,turnCount:0,lastAction:"created",versions:[],zoomLevel:2.5,zoomSetupVersion:1,bubblePopCount:0,sessionActive:true},worldwide:{artworks:[],prompts:[],zoomLevel:2.5,zoomSetupVersion:1,bubblePopCount:0}};
+
+const INITIAL_SHARED_STATE={
+  group:{
+    strokes:[],
+    version:0,
+    turnCount:0,
+    lastAction:"created",
+    versions:[],
+    zoomLevel:2.5,
+    zoomSetupVersion:1,
+    bubblePopCount:0,
+    sessionActive:true,
+    drawingLock:null
+  },
+  worldwide:{
+    artworks:[],
+    prompts:[],
+    zoomLevel:2.5,
+    zoomSetupVersion:1,
+    bubblePopCount:0
+  }
+};
 
 // VISUAL SETTINGS
 
@@ -26,14 +52,27 @@ const PAPER="#101010";
 const WHITE="#FFFFFF";
 const MUTED="#B5B5B5";
 const BORDER="#555555";
+
 const WAITING_BUBBLE_COUNT=24;
-const DRAWING_PALETTE=[{name:"Teal",color:"#62D6CE"},{name:"Purple",color:"#B69BFF"},{name:"Pink",color:"#FF9CCB"},{name:"Electric blue",color:"#287BFF"},{name:"Yellow",color:"#FFE66D"},{name:"White",color:"#FFFFFF"},{name:"Deep green",color:"#168B63"},{name:"Mellow orange",color:"#FFB45C"}];
+
+const DRAWING_PALETTE=[
+  {name:"Teal",color:"#62D6CE"},
+  {name:"Purple",color:"#B69BFF"},
+  {name:"Pink",color:"#FF9CCB"},
+  {name:"Electric blue",color:"#287BFF"},
+  {name:"Yellow",color:"#FFE66D"},
+  {name:"White",color:"#FFFFFF"},
+  {name:"Deep green",color:"#168B63"},
+  {name:"Mellow orange",color:"#FFB45C"}
+];
+
 const MIN_BRUSH_SIZE=2;
 const MAX_BRUSH_SIZE=16;
 const MIN_ZOOM=0.5;
 const MAX_ZOOM=2.5;
 const ZOOM_STEP=0.25;
 const ZOOM_SETUP_VERSION=1;
+
 const VERSION_BUBBLE_MIN_SIZE=58;
 const VERSION_BUBBLE_MAX_SIZE=76;
 const VERSION_BUBBLE_SPEED_MIN=0.35;
@@ -42,6 +81,21 @@ const VERSION_PREVIEW_EXPAND_TIME=450;
 const VERSION_PREVIEW_POP_TIME=550;
 const VERSION_PREVIEW_SHAKE_COOLDOWN=850;
 const VERSION_SHAKE_THRESHOLD=40;
+
+// COLLECTIVE DRAWING LOCK
+
+// The expiry is for abandoned connections,
+// not a limit on how long someone can draw.
+
+const COLLECTIVE_LOCK_MS=30000;
+const COLLECTIVE_LOCK_REFRESH_MS=5000;
+const COLLECTIVE_LOCK_CONFIRM_MS=600;
+
+// Each drawing attempt receives a unique identifier.
+
+let collectiveClaimId=null;
+let collectiveClaimAt=0;
+let collectiveLastRenewal=0;
 
 // ANONYMOUS SETTINGS
 
@@ -53,9 +107,24 @@ const ANONYMOUS_MAX_SIZE=92;
 const ANONYMOUS_MIN_SPEED=0.45;
 const ANONYMOUS_MAX_SPEED=1.15;
 
-const STARTING_ARTWORK_FILES=["bubble-pop-starting-artwork-001.json","bubble-pop-starting-artwork-002.json","bubble-pop-starting-artwork-003.json","bubble-pop-starting-artwork-004.json","bubble-pop-starting-artwork-005.json"];
+const STARTING_ARTWORK_FILES=[
+  "bubble-pop-starting-artwork-001.json",
+  "bubble-pop-starting-artwork-002.json",
+  "bubble-pop-starting-artwork-003.json",
+  "bubble-pop-starting-artwork-004.json",
+  "bubble-pop-starting-artwork-005.json"
+];
 
-const DEFAULT_PROMPTS=["Draw your favourite food.","Draw your favourite flower.","Draw a person.","Draw your favourite animal.","Draw your pet.","Draw a silly face.","Draw your favourite fruit.","Draw a funny-looking monster."];
+const DEFAULT_PROMPTS=[
+  "Draw your favourite food.",
+  "Draw your favourite flower.",
+  "Draw a person.",
+  "Draw your favourite animal.",
+  "Draw your pet.",
+  "Draw a silly face.",
+  "Draw your favourite fruit.",
+  "Draw a funny-looking monster."
+];
 
 const FREE_DRAWING_PROMPT="Draw anything you'd like.";
 
@@ -145,11 +214,18 @@ function setup(){
   lockGestures();
   enableGyroTap("Tap to enable motion sensors");
   setShakeThreshold(VERSION_SHAKE_THRESHOLD);
-  shareSetup({host:SHARE_HOST,room:SHARE_ROOM,app:SHARE_APP,shared:INITIAL_SHARED_STATE,me:{role:"participant"},keep:true});
+  shareSetup({
+    host:SHARE_HOST,
+    room:SHARE_ROOM,
+    app:SHARE_APP,
+    shared:INITIAL_SHARED_STATE,
+    me:{role:"participant"},
+    keep:true
+  });
   showDesktopQr();
   updateLayout();
   createWaitingBubbles();
-  console.log("Bubble Pop Build 1.2 — Local Brush Colour & Size");
+  console.log("Bubble Pop Build 1.3 — Collective Drawing Lock");
 }
 
 function shareReady(){
@@ -166,20 +242,33 @@ function connectToShare(){
 function ensureSharedStructure(){
   const room=window.shared;
   if(!room||typeof room!=="object"){return false;}
+
   const legacyStrokes=Array.isArray(room.strokes)?room.strokes:[];
   const legacyVersion=Number(room.version)||0;
   const legacyTurnCount=Number(room.turnCount)||0;
   const legacyLastAction=room.lastAction||"created";
-  const legacyHasData=legacyStrokes.length>0||legacyVersion>0||legacyTurnCount>0;
+
+  const legacyHasData=
+    legacyStrokes.length>0||
+    legacyVersion>0||
+    legacyTurnCount>0;
+
   if(!room.group||typeof room.group!=="object"){room.group={};}
+
   const group=room.group;
-  const groupHasData=(Array.isArray(group.strokes)&&group.strokes.length>0)||(Number(group.version)||0)>0||(Number(group.turnCount)||0)>0;
+
+  const groupHasData=
+    (Array.isArray(group.strokes)&&group.strokes.length>0)||
+    (Number(group.version)||0)>0||
+    (Number(group.turnCount)||0)>0;
+
   if(legacyHasData&&!groupHasData){
     group.strokes=legacyStrokes;
     group.version=legacyVersion;
     group.turnCount=legacyTurnCount;
     group.lastAction=legacyLastAction;
   }
+
   if(!Array.isArray(group.strokes)){group.strokes=[];}
   if(!Array.isArray(group.versions)){group.versions=[];}
   if(typeof group.version!=="number"){group.version=0;}
@@ -187,28 +276,57 @@ function ensureSharedStructure(){
   if(!group.lastAction){group.lastAction="created";}
   if(typeof group.bubblePopCount!=="number"){group.bubblePopCount=0;}
   if(typeof group.sessionActive!=="boolean"){group.sessionActive=true;}
+
+  // Initialize the lock only if it does not exist.
+  // Never overwrite another participant's active lock.
+
+  if(group.drawingLock===undefined){
+    group.drawingLock=null;
+  }
+
   if(group.zoomSetupVersion!==ZOOM_SETUP_VERSION){
     group.zoomLevel=MAX_ZOOM;
     group.zoomSetupVersion=ZOOM_SETUP_VERSION;
   }
-  if(typeof group.zoomLevel!=="number"){group.zoomLevel=MAX_ZOOM;}
-  group.zoomLevel=constrain(group.zoomLevel,MIN_ZOOM,MAX_ZOOM);
 
-  if(!room.worldwide||typeof room.worldwide!=="object"){room.worldwide={};}
+  if(typeof group.zoomLevel!=="number"){group.zoomLevel=MAX_ZOOM;}
+
+  group.zoomLevel=constrain(
+    group.zoomLevel,
+    MIN_ZOOM,
+    MAX_ZOOM
+  );
+
+  if(!room.worldwide||typeof room.worldwide!=="object"){
+    room.worldwide={};
+  }
+
   const worldwide=room.worldwide;
+
   if(!Array.isArray(worldwide.artworks)){worldwide.artworks=[];}
   if(!Array.isArray(worldwide.prompts)){worldwide.prompts=[];}
   if(typeof worldwide.bubblePopCount!=="number"){worldwide.bubblePopCount=0;}
+
   if(worldwide.zoomSetupVersion!==ZOOM_SETUP_VERSION){
     worldwide.zoomLevel=MAX_ZOOM;
     worldwide.zoomSetupVersion=ZOOM_SETUP_VERSION;
   }
-  if(typeof worldwide.zoomLevel!=="number"){worldwide.zoomLevel=MAX_ZOOM;}
-  worldwide.zoomLevel=constrain(worldwide.zoomLevel,MIN_ZOOM,MAX_ZOOM);
+
+  if(typeof worldwide.zoomLevel!=="number"){
+    worldwide.zoomLevel=MAX_ZOOM;
+  }
+
+  worldwide.zoomLevel=constrain(
+    worldwide.zoomLevel,
+    MIN_ZOOM,
+    MAX_ZOOM
+  );
+
   delete room.strokes;
   delete room.version;
   delete room.turnCount;
   delete room.lastAction;
+
   sharedStructureReady=true;
   return true;
 }
@@ -226,8 +344,12 @@ const collectiveTools={
   set brushColor(value){collectiveLocalColor=value;},
   get brushSize(){return collectiveLocalSize;},
   set brushSize(value){collectiveLocalSize=value;},
-  get zoomLevel(){return(getGroupState()||fallbackToolSettings).zoomLevel;},
-  set zoomLevel(value){(getGroupState()||fallbackToolSettings).zoomLevel=value;}
+  get zoomLevel(){
+    return(getGroupState()||fallbackToolSettings).zoomLevel;
+  },
+  set zoomLevel(value){
+    (getGroupState()||fallbackToolSettings).zoomLevel=value;
+  }
 };
 
 function getActiveToolSettings(){
@@ -235,13 +357,18 @@ function getActiveToolSettings(){
   return collectiveTools;
 }
 
-function getGroupState(){return window.shared?.group||null;}
+function getGroupState(){
+  return window.shared?.group||null;
+}
 
-function getWorldwideState(){return window.shared?.worldwide||null;}
+function getWorldwideState(){
+  return window.shared?.worldwide||null;
+}
 
 function getSharedData(){
   const room=window.shared||{};
   const group=room.group||room;
+
   return {
     strokes:Array.isArray(group.strokes)?group.strokes:[],
     version:Number(group.version)||0,
@@ -251,24 +378,49 @@ function getSharedData(){
   };
 }
 
-function cloneData(value){return JSON.parse(JSON.stringify(value));}
+function cloneData(value){
+  return JSON.parse(JSON.stringify(value));
+}
 
 // MAIN DRAW LOOP
 
 function draw(){
   background(BACKGROUND);
-  if(window.shareConnected&&!sharedStructureReady){ensureSharedStructure();}
+
+  if(window.shareConnected&&!sharedStructureReady){
+    ensureSharedStructure();
+  }
+
   updateBrushSizeFromTilt();
-  if(activeMode==="menu"){drawModeSelection();return;}
+
+  if(activeMode==="menu"){
+    drawModeSelection();
+    return;
+  }
+
   updateLayout();
-  if(activeMode==="worldwide"){drawAnonymous();return;}
+
+  if(activeMode==="worldwide"){
+    drawAnonymous();
+    return;
+  }
+
   if(activeMode==="group"){
+
+    // Maintain and verify the Collective drawing lock.
+
+    updateCollectiveDrawingLock();
+
     syncVersionBubbles();
     drawHeader();
     drawCanvasCircle();
     drawSharedArtwork();
     drawLocalArtwork();
-    if(drawingMode&&eraserMode){drawEraserCursor();}
+
+    if(drawingMode&&eraserMode){
+      drawEraserCursor();
+    }
+
     if(!drawingMode&&!activeVersionPreview){
       updateWaitingBubbles();
       drawWaitingBubbles();
@@ -276,6 +428,9 @@ function draw(){
       updateVersionBubbles();
       drawVersionBubbles();
     }
+
+    drawCollectiveDrawingNotice();
+
     drawSharedToolControls();
     drawFooter();
     drawVersionPreview();
@@ -291,42 +446,90 @@ function drawModeSelection(){
   const x=(width-buttonWidth)/2;
   const totalHeight=buttonHeight*2+gap;
   const startY=height/2-totalHeight/2+30;
-  groupMenuButton={x,y:startY,w:buttonWidth,h:buttonHeight};
-  worldwideMenuButton={x,y:startY+buttonHeight+gap,w:buttonWidth,h:buttonHeight};
+
+  groupMenuButton={
+    x,
+    y:startY,
+    w:buttonWidth,
+    h:buttonHeight
+  };
+
+  worldwideMenuButton={
+    x,
+    y:startY+buttonHeight+gap,
+    w:buttonWidth,
+    h:buttonHeight
+  };
+
   noStroke();
   fill(WHITE);
   textAlign(CENTER,CENTER);
   textSize(min(40,width*0.1));
   text("bubble pop",width/2,startY-85);
+
   fill(MUTED);
   textSize(14);
   text("Choose your experience",width/2,startY-50);
-  drawMenuCard(groupMenuButton,"COLLECTIVE","Develop a shared artwork together.");
-  drawMenuCard(worldwideMenuButton,"ANONYMOUS","Explore an evolving collection of artworks.");
+
+  drawMenuCard(
+    groupMenuButton,
+    "COLLECTIVE",
+    "Develop a shared artwork together."
+  );
+
+  drawMenuCard(
+    worldwideMenuButton,
+    "ANONYMOUS",
+    "Explore an evolving collection of artworks."
+  );
+
   if(!initialModeConfirmed&&pendingModeSelection){
-    const selectedButton=pendingModeSelection==="group"?groupMenuButton:worldwideMenuButton;
+    const selectedButton=
+      pendingModeSelection==="group"?
+        groupMenuButton:
+        worldwideMenuButton;
+
     push();
     noFill();
     stroke("#B69BFF");
     strokeWeight(2);
-    rect(selectedButton.x,selectedButton.y,selectedButton.w,selectedButton.h,14);
+
+    rect(
+      selectedButton.x,
+      selectedButton.y,
+      selectedButton.w,
+      selectedButton.h,
+      14
+    );
+
     pop();
   }
+
   noStroke();
   fill(MUTED);
   textAlign(CENTER,CENTER);
   textSize(11);
+
   let instruction="Every session creates something different.";
+
   if(!initialModeConfirmed){
     if(pendingModeSelection){
-      instruction="Tap again to enter "+(pendingModeSelection==="group"?"Collective":"Anonymous");
+      instruction="Tap again to enter "+
+        (pendingModeSelection==="group"?"Collective":"Anonymous");
     }else{
       instruction="Tap twice to choose your experience.";
     }
   }
+
   text(instruction,width/2,startY+totalHeight+30);
+
   textSize(10);
-  text(window.shareConnected?"CONNECTED":"TAP A MODE TO JOIN",width/2,height-20);
+
+  text(
+    window.shareConnected?"CONNECTED":"TAP A MODE TO JOIN",
+    width/2,
+    height-20
+  );
 }
 
 function drawMenuCard(button,heading,description){
@@ -336,37 +539,60 @@ function drawMenuCard(button,heading,description){
   strokeWeight(1);
   fill(16,16,16);
   rect(button.x,button.y,button.w,button.h,14);
+
   noStroke();
   fill(WHITE);
   textAlign(CENTER,CENTER);
   textSize(16);
   text(heading,button.x+button.w/2,button.y+25);
+
   fill(MUTED);
   textSize(11);
   text(description,button.x+button.w/2,button.y+51);
+
   pop();
 }
 
 function handleModeSelection(x,y){
   if(millis()<modeInputBlockedUntil){return;}
+
   let selectedMode=null;
-  if(insideButton(x,y,groupMenuButton)){selectedMode="group";}
-  if(insideButton(x,y,worldwideMenuButton)){selectedMode="worldwide";}
-  if(!selectedMode){pendingModeSelection=null;return;}
+
+  if(insideButton(x,y,groupMenuButton)){
+    selectedMode="group";
+  }
+
+  if(insideButton(x,y,worldwideMenuButton)){
+    selectedMode="worldwide";
+  }
+
+  if(!selectedMode){
+    pendingModeSelection=null;
+    return;
+  }
+
   if(!initialModeConfirmed){
     const elapsed=millis()-pendingModeTime;
+
     if(pendingModeSelection!==selectedMode||elapsed>6000){
       pendingModeSelection=selectedMode;
       pendingModeTime=millis();
       return;
     }
+
     if(elapsed<180){return;}
+
     initialModeConfirmed=true;
     pendingModeSelection=null;
   }
+
   connectToShare();
-  if(selectedMode==="group"){enterCollective();}
-  else{enterAnonymous();}
+
+  if(selectedMode==="group"){
+    enterCollective();
+  }else{
+    enterAnonymous();
+  }
 }
 
 function enterCollective(){
@@ -400,6 +626,13 @@ function enterAnonymous(){
 }
 
 function returnToModes(){
+
+  // Release any Collective claim before leaving the mode.
+
+  if(activeMode==="group"){
+    releaseCollectiveDrawingLock();
+  }
+
   drawingMode=false;
   eraserMode=false;
   localStrokes=[];
@@ -418,6 +651,7 @@ function updateLayout(){
   const areaBottom=height-245;
   const availableHeight=max(180,areaBottom-areaTop);
   const baseDiameter=max(180,min(width-72,availableHeight*0.88));
+
   canvasArea={
     x:width/2,
     y:(areaTop+areaBottom)/2,
@@ -425,20 +659,25 @@ function updateLayout(){
     diameter:baseDiameter,
     baseDiameter
   };
+
   const buttonY=height-84;
   const buttonH=50;
   const gap=10;
   const buttonW=(width-36-gap)/2;
+
   leftButton={x:18,y:buttonY,w:buttonW,h:buttonH};
   rightButton={x:18+buttonW+gap,y:buttonY,w:buttonW,h:buttonH};
   modeButton={x:width-86,y:58,w:66,h:25};
   worldwideBackButton={...modeButton};
+
   paletteButtons=[];
+
   const swatchSize=min(27,(width-66)/10);
   const swatchGap=max(3,min(8,(width-66-swatchSize*8)/7));
   const paletteWidth=swatchSize*8+swatchGap*7;
   const paletteStartX=(width-paletteWidth)/2;
   const paletteY=height-215;
+
   for(let i=0;i<DRAWING_PALETTE.length;i++){
     paletteButtons.push({
       x:paletteStartX+i*(swatchSize+swatchGap),
@@ -447,6 +686,7 @@ function updateLayout(){
       h:swatchSize
     });
   }
+
   brushSizeButton={x:18,y:height-174,w:min(width-190,210),h:32};
   brushSizeTrack={x:18,y:height-129,w:min(width-190,210),h:7};
   eraserButton={x:width-153,y:height-174,w:42,h:32};
@@ -458,47 +698,78 @@ function updateLayout(){
 
 function drawSmallTextButton(button,label){
   if(!button)return;
+
   push();
   rectMode(CORNER);
   stroke(BORDER);
   strokeWeight(1);
   fill(PAPER);
   rect(button.x,button.y,button.w,button.h,8);
+
   noStroke();
   fill(WHITE);
   textAlign(CENTER,CENTER);
   textSize(11);
   text(label,button.x+button.w/2,button.y+button.h/2);
+
   pop();
 }
 
 function drawButton(button,label){
   if(!button)return;
+
   push();
   rectMode(CORNER);
   noStroke();
+
   fill(window.shareConnected?WHITE:"#555555");
   rect(button.x,button.y,button.w,button.h,8);
+
   fill(window.shareConnected?BACKGROUND:WHITE);
   textAlign(CENTER,CENTER);
   textSize(13);
   text(label,button.x+button.w/2,button.y+button.h/2);
+
   pop();
 }
 
 function drawSecondaryButton(button,label){
   if(!button)return;
+
   push();
   rectMode(CORNER);
   stroke(BORDER);
   strokeWeight(1);
   fill(PAPER);
   rect(button.x,button.y,button.w,button.h,8);
+
   noStroke();
   fill(WHITE);
   textAlign(CENTER,CENTER);
   textSize(12);
   text(label,button.x+button.w/2,button.y+button.h/2);
+
+  pop();
+}
+
+// Disabled buttons are only used by the Collective lock.
+
+function drawDisabledCollectiveButton(button,label){
+  if(!button)return;
+
+  push();
+  rectMode(CORNER);
+  stroke("#333333");
+  strokeWeight(1);
+  fill("#181818");
+  rect(button.x,button.y,button.w,button.h,8);
+
+  noStroke();
+  fill("#777777");
+  textAlign(CENTER,CENTER);
+  textSize(13);
+  text(label,button.x+button.w/2,button.y+button.h/2);
+
   pop();
 }
 
@@ -506,23 +777,31 @@ function drawSecondaryButton(button,label){
 
 function drawHeader(){
   const data=getSharedData();
+
   noStroke();
   fill(WHITE);
   textAlign(LEFT,TOP);
   textSize(25);
   text("bubble pop",20,18);
+
   fill(MUTED);
   textSize(13);
   text("Collective",21,53);
+
   textAlign(RIGHT,TOP);
   textSize(12);
   fill(window.shareConnected?WHITE:MUTED);
   text(window.shareConnected?"CONNECTED":"CONNECTING...",width-20,25);
-  if(!drawingMode){drawSmallTextButton(modeButton,"MODES");}
+
+  if(!drawingMode){
+    drawSmallTextButton(modeButton,"MODES");
+  }
+
   textAlign(LEFT,TOP);
   fill(MUTED);
   textSize(13);
   text("Version "+data.version+" · "+data.turnCount+" turns",21,88);
+
   textSize(11);
   text("Bubbles popped: "+(getGroupState()?.bubblePopCount||0),21,105);
 }
@@ -531,19 +810,24 @@ function drawHeader(){
 
 function drawCircleBackground(){
   push();
+
   noStroke();
   fill(PAPER);
   circle(canvasArea.x,canvasArea.y,canvasArea.diameter);
+
   noFill();
   stroke(BORDER);
   strokeWeight(1.2);
   circle(canvasArea.x,canvasArea.y,canvasArea.diameter);
+
   pop();
 }
 
 function drawCanvasCircle(){
   drawCircleBackground();
+
   const data=getSharedData();
+
   if(data.strokes.length===0&&localStrokes.length===0&&!currentStroke){
     noStroke();
     fill(MUTED);
@@ -555,46 +839,77 @@ function drawCanvasCircle(){
 
 function drawSharedArtwork(){
   const data=getSharedData();
-  for(const strokeData of data.strokes){drawStroke(strokeData);}
+
+  for(const strokeData of data.strokes){
+    drawStroke(strokeData);
+  }
 }
 
 function drawLocalArtwork(){
-  for(const strokeData of localStrokes){drawStroke(strokeData);}
-  if(currentStroke){drawStroke(currentStroke);}
+  for(const strokeData of localStrokes){
+    drawStroke(strokeData);
+  }
+
+  if(currentStroke){
+    drawStroke(currentStroke);
+  }
 }
 
 // STROKE RENDERING
 
 function drawStroke(strokeData,zoomOverride,targetArea){
-  if(!strokeData||!Array.isArray(strokeData.points)||strokeData.points.length===0){return;}
+  if(!strokeData||!Array.isArray(strokeData.points)||strokeData.points.length===0){
+    return;
+  }
+
   const points=strokeData.points;
   const area=targetArea||canvasArea;
-  const zoom=constrain(Number(zoomOverride!==undefined?zoomOverride:getActiveToolSettings().zoomLevel)||MAX_ZOOM,MIN_ZOOM,MAX_ZOOM);
+
+  const zoom=constrain(
+    Number(
+      zoomOverride!==undefined?
+        zoomOverride:
+        getActiveToolSettings().zoomLevel
+    )||MAX_ZOOM,
+    MIN_ZOOM,
+    MAX_ZOOM
+  );
+
   push();
+
   drawingContext.save();
   drawingContext.beginPath();
   drawingContext.arc(area.x,area.y,area.radius,0,Math.PI*2);
   drawingContext.clip();
+
   stroke(strokeData.color||WHITE);
   strokeWeight(strokeData.weight||4);
   strokeCap(ROUND);
   strokeJoin(ROUND);
   noFill();
+
   if(points.length===1){
+
     const px=area.x+(points[0].x-0.5)*area.baseDiameter*zoom;
     const py=area.y+(points[0].y-0.5)*area.baseDiameter*zoom;
+
     noStroke();
     fill(strokeData.color||WHITE);
     circle(px,py,strokeData.weight||4);
+
   }else{
+
     beginShape();
+
     for(const point of points){
       const px=area.x+(point.x-0.5)*area.baseDiameter*zoom;
       const py=area.y+(point.y-0.5)*area.baseDiameter*zoom;
       vertex(px,py);
     }
+
     endShape();
   }
+
   drawingContext.restore();
   pop();
 }
@@ -603,82 +918,175 @@ function drawStroke(strokeData,zoomOverride,targetArea){
 
 function drawSharedToolControls(){
   const settings=getActiveToolSettings();
+
   for(let i=0;i<paletteButtons.length;i++){
+
     const button=paletteButtons[i];
     const selected=settings.brushColor===DRAWING_PALETTE[i].color;
+
     push();
+
     if(selected){
       noFill();
       stroke(WHITE);
       strokeWeight(2);
       circle(button.x+button.w/2,button.y+button.h/2,button.w+7);
     }
+
     stroke(220,220,220,100);
     strokeWeight(1);
     fill(DRAWING_PALETTE[i].color);
     circle(button.x+button.w/2,button.y+button.h/2,button.w);
+
     pop();
   }
+
   push();
+
   rectMode(CORNER);
   stroke(brushAdjustmentActive?"#FFE66D":BORDER);
   strokeWeight(brushAdjustmentActive?2:1);
   fill(brushAdjustmentActive?"#29251A":PAPER);
-  rect(brushSizeButton.x,brushSizeButton.y,brushSizeButton.w,brushSizeButton.h,8);
+
+  rect(
+    brushSizeButton.x,
+    brushSizeButton.y,
+    brushSizeButton.w,
+    brushSizeButton.h,
+    8
+  );
+
   noStroke();
   fill(WHITE);
   textAlign(CENTER,CENTER);
   textSize(10);
-  text(brushAdjustmentActive?"TILT LEFT / RIGHT TO CHANGE SIZE":"BRUSH SIZE · TAP, THEN TILT",brushSizeButton.x+brushSizeButton.w/2,brushSizeButton.y+brushSizeButton.h/2);
+
+  text(
+    brushAdjustmentActive?
+      "TILT LEFT / RIGHT TO CHANGE SIZE":
+      "BRUSH SIZE · TAP, THEN TILT",
+    brushSizeButton.x+brushSizeButton.w/2,
+    brushSizeButton.y+brushSizeButton.h/2
+  );
+
   pop();
-  const ratio=constrain((settings.brushSize-MIN_BRUSH_SIZE)/(MAX_BRUSH_SIZE-MIN_BRUSH_SIZE),0,1);
+
+  const ratio=constrain(
+    (settings.brushSize-MIN_BRUSH_SIZE)/
+    (MAX_BRUSH_SIZE-MIN_BRUSH_SIZE),
+    0,
+    1
+  );
+
   noStroke();
   fill("#444444");
-  rect(brushSizeTrack.x,brushSizeTrack.y,brushSizeTrack.w,brushSizeTrack.h,4);
+
+  rect(
+    brushSizeTrack.x,
+    brushSizeTrack.y,
+    brushSizeTrack.w,
+    brushSizeTrack.h,
+    4
+  );
+
   fill(brushAdjustmentActive?"#FFE66D":WHITE);
-  rect(brushSizeTrack.x,brushSizeTrack.y,brushSizeTrack.w*ratio,brushSizeTrack.h,4);
-  circle(brushSizeTrack.x+brushSizeTrack.w*ratio,brushSizeTrack.y+brushSizeTrack.h/2,12);
+
+  rect(
+    brushSizeTrack.x,
+    brushSizeTrack.y,
+    brushSizeTrack.w*ratio,
+    brushSizeTrack.h,
+    4
+  );
+
+  circle(
+    brushSizeTrack.x+brushSizeTrack.w*ratio,
+    brushSizeTrack.y+brushSizeTrack.h/2,
+    12
+  );
+
   fill(MUTED);
   textAlign(LEFT,CENTER);
   textSize(10);
-  text("SIZE "+Math.round(settings.brushSize),brushSizeTrack.x,brushSizeTrack.y+17);
-  if(drawingMode){drawEraserButton();}
+
+  text(
+    "SIZE "+Math.round(settings.brushSize),
+    brushSizeTrack.x,
+    brushSizeTrack.y+17
+  );
+
+  if(drawingMode){
+    drawEraserButton();
+  }
+
   const zoomAllowed=drawingMode;
+
   drawZoomButton(zoomOutButton,"−",zoomAllowed);
   drawZoomButton(zoomInButton,"+",zoomAllowed);
+
   fill(zoomAllowed?MUTED:"#666666");
   textAlign(CENTER,CENTER);
   textSize(10);
-  text(zoomAllowed?Math.round((settings.zoomLevel||MAX_ZOOM)*100)+"%":"TURN ONLY",width-63,height-128);
+
+  text(
+    zoomAllowed?
+      Math.round((settings.zoomLevel||MAX_ZOOM)*100)+"%":
+      "TURN ONLY",
+    width-63,
+    height-128
+  );
 }
 
 function drawEraserButton(){
   push();
+
   rectMode(CORNER);
   stroke(eraserMode?"#FFE66D":BORDER);
   strokeWeight(eraserMode?2:1);
   fill(eraserMode?"#29251A":PAPER);
-  rect(eraserButton.x,eraserButton.y,eraserButton.w,eraserButton.h,7);
+
+  rect(
+    eraserButton.x,
+    eraserButton.y,
+    eraserButton.w,
+    eraserButton.h,
+    7
+  );
+
   noStroke();
   fill(eraserMode?"#FFE66D":WHITE);
   textAlign(CENTER,CENTER);
   textSize(11);
-  text(eraserMode?"ON":"ER",eraserButton.x+eraserButton.w/2,eraserButton.y+eraserButton.h/2);
+
+  text(
+    eraserMode?"ON":"ER",
+    eraserButton.x+eraserButton.w/2,
+    eraserButton.y+eraserButton.h/2
+  );
+
   pop();
 }
 
 function drawZoomButton(button,label,enabled){
   push();
+
   rectMode(CORNER);
   stroke(enabled?BORDER:"#333333");
   strokeWeight(1);
   fill(enabled?PAPER:"#080808");
   rect(button.x,button.y,button.w,button.h,7);
+
   noStroke();
   fill(enabled?WHITE:"#555555");
   textAlign(CENTER,CENTER);
   textSize(20);
-  text(label,button.x+button.w/2,button.y+button.h/2-1);
+
+  text(
+    label,
+    button.x+button.w/2,
+    button.y+button.h/2-1
+  );
+
   pop();
 }
 
@@ -686,64 +1094,113 @@ function drawZoomButton(button,label,enabled){
 
 function handleToolControlPress(x,y){
   const settings=getActiveToolSettings();
+
   for(let i=0;i<paletteButtons.length;i++){
     if(insideButton(x,y,paletteButtons[i])){
       settings.brushColor=DRAWING_PALETTE[i].color;
       return true;
     }
   }
+
   if(insideButton(x,y,brushSizeButton)){
+
     if(brushAdjustmentActive){
       brushAdjustmentActive=false;
       brushPermissionPending=false;
+
     }else if(window.sensorsEnabled){
       brushAdjustmentActive=true;
       tiltBaseline=rotationY;
+
     }else{
       brushPermissionPending=true;
       enableGyroTap("Tap to enable tilt controls");
     }
+
     return true;
   }
-  const sliderHitArea={x:brushSizeTrack.x,y:brushSizeTrack.y-10,w:brushSizeTrack.w,h:28};
+
+  const sliderHitArea={
+    x:brushSizeTrack.x,
+    y:brushSizeTrack.y-10,
+    w:brushSizeTrack.w,
+    h:28
+  };
+
   if(insideButton(x,y,sliderHitArea)){
-    const ratio=constrain((x-brushSizeTrack.x)/brushSizeTrack.w,0,1);
-    settings.brushSize=Math.round(map(ratio,0,1,MIN_BRUSH_SIZE,MAX_BRUSH_SIZE));
+
+    const ratio=constrain(
+      (x-brushSizeTrack.x)/brushSizeTrack.w,
+      0,
+      1
+    );
+
+    settings.brushSize=Math.round(
+      map(ratio,0,1,MIN_BRUSH_SIZE,MAX_BRUSH_SIZE)
+    );
+
     brushAdjustmentActive=false;
     return true;
   }
+
   if(drawingMode&&insideButton(x,y,eraserButton)){
     mouseReleased();
     eraserMode=!eraserMode;
     brushAdjustmentActive=false;
     return true;
   }
+
   if(insideButton(x,y,zoomOutButton)){
     if(drawingMode){
-      settings.zoomLevel=max(MIN_ZOOM,(Number(settings.zoomLevel)||MAX_ZOOM)-ZOOM_STEP);
+      settings.zoomLevel=max(
+        MIN_ZOOM,
+        (Number(settings.zoomLevel)||MAX_ZOOM)-ZOOM_STEP
+      );
     }
     return true;
   }
+
   if(insideButton(x,y,zoomInButton)){
     if(drawingMode){
-      settings.zoomLevel=min(MAX_ZOOM,(Number(settings.zoomLevel)||MAX_ZOOM)+ZOOM_STEP);
+      settings.zoomLevel=min(
+        MAX_ZOOM,
+        (Number(settings.zoomLevel)||MAX_ZOOM)+ZOOM_STEP
+      );
     }
     return true;
   }
+
   return false;
 }
 
 // TILT CONTROL
 
 function updateBrushSizeFromTilt(){
-  if(!brushAdjustmentActive||!window.sensorsEnabled||!window.shareConnected){return;}
+  if(!brushAdjustmentActive||!window.sensorsEnabled||!window.shareConnected){
+    return;
+  }
+
   let difference=rotationY-tiltBaseline;
-  if(difference>180){difference-=360;}
-  if(difference<-180){difference+=360;}
+
+  if(difference>180){
+    difference-=360;
+  }
+
+  if(difference<-180){
+    difference+=360;
+  }
+
   difference=constrain(difference,-30,30);
-  const newSize=Math.round(map(difference,-30,30,MIN_BRUSH_SIZE,MAX_BRUSH_SIZE));
+
+  const newSize=Math.round(
+    map(difference,-30,30,MIN_BRUSH_SIZE,MAX_BRUSH_SIZE)
+  );
+
   const settings=getActiveToolSettings();
-  if(settings.brushSize!==newSize){settings.brushSize=newSize;}
+
+  if(settings.brushSize!==newSize){
+    settings.brushSize=newSize;
+  }
 }
 
 function userSetupComplete(){
@@ -752,6 +1209,7 @@ function userSetupComplete(){
     brushAdjustmentActive=true;
     tiltBaseline=rotationY;
   }
+
   if(activeMode==="menu"){
     pendingModeSelection=null;
     pendingModeTime=0;
@@ -767,7 +1225,12 @@ function getEraserRadius(){
 }
 
 function getStrokeScreenPoint(point){
-  const zoom=constrain(Number(getActiveToolSettings().zoomLevel)||MAX_ZOOM,MIN_ZOOM,MAX_ZOOM);
+  const zoom=constrain(
+    Number(getActiveToolSettings().zoomLevel)||MAX_ZOOM,
+    MIN_ZOOM,
+    MAX_ZOOM
+  );
+
   return {
     x:canvasArea.x+(point.x-0.5)*canvasArea.baseDiameter*zoom,
     y:canvasArea.y+(point.y-0.5)*canvasArea.baseDiameter*zoom
@@ -777,39 +1240,65 @@ function getStrokeScreenPoint(point){
 function distanceToSegment(px,py,ax,ay,bx,by){
   const dx=bx-ax;
   const dy=by-ay;
-  if(dx===0&&dy===0){return dist(px,py,ax,ay);}
-  const t=constrain(((px-ax)*dx+(py-ay)*dy)/(dx*dx+dy*dy),0,1);
+
+  if(dx===0&&dy===0){
+    return dist(px,py,ax,ay);
+  }
+
+  const t=constrain(
+    ((px-ax)*dx+(py-ay)*dy)/(dx*dx+dy*dy),
+    0,
+    1
+  );
+
   return dist(px,py,ax+t*dx,ay+t*dy);
 }
 
 function strokeTouchesEraser(strokeData,x,y){
-  if(!strokeData||!Array.isArray(strokeData.points)||!strokeData.points.length){return false;}
+  if(!strokeData||!Array.isArray(strokeData.points)||!strokeData.points.length){
+    return false;
+  }
+
   const radius=getEraserRadius()+(Number(strokeData.weight)||4)/2;
   const points=strokeData.points;
+
   if(points.length===1){
     const point=getStrokeScreenPoint(points[0]);
     return dist(x,y,point.x,point.y)<=radius;
   }
+
   for(let i=0;i<points.length-1;i++){
+
     const a=getStrokeScreenPoint(points[i]);
     const b=getStrokeScreenPoint(points[i+1]);
-    if(distanceToSegment(x,y,a.x,a.y,b.x,b.y)<=radius){return true;}
+
+    if(distanceToSegment(x,y,a.x,a.y,b.x,b.y)<=radius){
+      return true;
+    }
   }
+
   return false;
 }
 
 function eraseLocalStrokesAt(x,y){
-  if(!drawingMode||!eraserMode){return;}
+  if(!drawingMode||!eraserMode){
+    return;
+  }
+
   for(let i=localStrokes.length-1;i>=0;i--){
     if(strokeTouchesEraser(localStrokes[i],x,y)){
       localStrokes.splice(i,1);
     }
   }
-  if(currentStroke&&strokeTouchesEraser(currentStroke,x,y)){currentStroke=null;}
+
+  if(currentStroke&&strokeTouchesEraser(currentStroke,x,y)){
+    currentStroke=null;
+  }
 }
 
 function drawEraserCursor(){
   if(!insideDrawingCircle(mouseX,mouseY)){return;}
+
   noFill();
   stroke(255,230,109,210);
   strokeWeight(1.5);
@@ -820,6 +1309,7 @@ function drawEraserCursor(){
 
 function createWaitingBubbles(){
   waitingBubbles=[];
+
   for(let i=0;i<WAITING_BUBBLE_COUNT;i++){
     waitingBubbles.push(makeWaitingBubble());
   }
@@ -827,18 +1317,31 @@ function createWaitingBubbles(){
 
 function makeWaitingBubble(){
   const size=random(25,55);
+
   let x=width/2;
   let y=height/2;
   let found=false;
+
   for(let attempt=0;attempt<100;attempt++){
+
     x=random(18+size/2,width-18-size/2);
-    y=random(110+size/2,max(140+size/2,height-115-size/2));
+
+    y=random(
+      110+size/2,
+      max(140+size/2,height-115-size/2)
+    );
+
     if(!canvasArea||dist(x,y,canvasArea.x,canvasArea.y)>canvasArea.radius+size*0.55){
       found=true;
       break;
     }
   }
-  if(!found){x=random(width);y=random(height);}
+
+  if(!found){
+    x=random(width);
+    y=random(height);
+  }
+
   return {
     x,y,size,
     speed:random(0.35,1.15),
@@ -853,15 +1356,25 @@ function makeWaitingBubble(){
 
 function updateWaitingBubbles(){
   for(let i=0;i<waitingBubbles.length;i++){
+
     const b=waitingBubbles[i];
+
     if(b.popping){continue;}
+
     b.y-=b.speed;
     b.x+=sin(frameCount*0.7+b.phase)*b.drift;
     b.rotation+=b.rotationSpeed;
-    b.x=constrain(b.x,b.size/2,width-b.size/2);
+
+    b.x=constrain(
+      b.x,
+      b.size/2,
+      width-b.size/2
+    );
+
     if(canvasArea&&dist(b.x,b.y,canvasArea.x,canvasArea.y)<canvasArea.radius+b.size*0.55){
       b.y-=b.speed+0.5;
     }
+
     if(b.y<-b.size){
       waitingBubbles[i]=makeWaitingBubble();
       waitingBubbles[i].y=height+random(20,100);
@@ -871,42 +1384,77 @@ function updateWaitingBubbles(){
 
 function drawWaitingBubbles(){
   for(const b of waitingBubbles){
-    if(!b.popping){drawWaitingBubble(b);}
+    if(!b.popping){
+      drawWaitingBubble(b);
+    }
   }
 }
 
 function drawWaitingBubble(b){
   push();
+
   translate(b.x,b.y);
   rotate(b.rotation);
+
   noStroke();
   fill(255,255,255,8);
   circle(0,0,b.size);
+
   noFill();
   strokeWeight(2.2);
+
   stroke(0,220,255,b.alpha);
   arc(0,0,b.size,b.size,190,270);
+
   stroke(170,80,255,b.alpha);
   arc(0,0,b.size,b.size,270,340);
+
   stroke(255,80,180,b.alpha);
   arc(0,0,b.size,b.size,340,55);
+
   stroke(70,130,255,b.alpha);
   arc(0,0,b.size,b.size,55,120);
+
   stroke(100,255,190,b.alpha);
   arc(0,0,b.size,b.size,120,190);
+
   noStroke();
   fill(255,255,255,155);
-  ellipse(-b.size*0.22,-b.size*0.25,b.size*0.22,b.size*0.10);
+
+  ellipse(
+    -b.size*0.22,
+    -b.size*0.25,
+    b.size*0.22,
+    b.size*0.10
+  );
+
   fill(255,255,255,100);
-  circle(b.size*0.24,b.size*0.22,b.size*0.07);
+
+  circle(
+    b.size*0.24,
+    b.size*0.22,
+    b.size*0.07
+  );
+
   pop();
 }
 
 function popWaitingBubble(b){
   if(b.popping){return;}
+
   b.popping=true;
-  bubblePopAnimations.push({x:b.x,y:b.y,size:b.size,startTime:millis()});
-  const state=activeMode==="worldwide"?getWorldwideState():getGroupState();
+
+  bubblePopAnimations.push({
+    x:b.x,
+    y:b.y,
+    size:b.size,
+    startTime:millis()
+  });
+
+  const state=activeMode==="worldwide"?
+    getWorldwideState():
+    getGroupState();
+
   if(state&&window.shareConnected){
     state.bubblePopCount=(Number(state.bubblePopCount)||0)+1;
   }
@@ -914,30 +1462,46 @@ function popWaitingBubble(b){
 
 function drawBubblePopAnimations(){
   for(let i=bubblePopAnimations.length-1;i>=0;i--){
+
     const animation=bubblePopAnimations[i];
-    const progress=constrain((millis()-animation.startTime)/400,0,1);
+
+    const progress=constrain(
+      (millis()-animation.startTime)/400,
+      0,
+      1
+    );
+
     const size=animation.size*(1+progress*0.8);
     const alpha=180*(1-progress);
+
     noFill();
     stroke(255,255,255,alpha);
     strokeWeight(2);
     circle(animation.x,animation.y,size);
+
     for(let j=0;j<5;j++){
+
       const angle=j*72;
       const distance=progress*animation.size*0.55;
+
       noStroke();
       fill(255,255,255,alpha);
+
       circle(
         animation.x+cos(angle)*distance,
         animation.y+sin(angle)*distance,
         3*(1-progress)
       );
     }
+
     if(progress>=1){
+
       bubblePopAnimations.splice(i,1);
+
       const index=waitingBubbles.findIndex(
         b=>b.popping&&dist(b.x,b.y,animation.x,animation.y)<1
       );
+
       if(index!==-1){
         waitingBubbles[index]=makeWaitingBubble();
         waitingBubbles[index].y=height+random(30,100);
@@ -949,24 +1513,43 @@ function drawBubblePopAnimations(){
 // COLLECTIVE VERSION BUBBLES
 
 function getVersionId(snapshot){
-  if(snapshot?.id!==undefined){return String(snapshot.id);}
-  if(snapshot?.version!==undefined){return("version-"+snapshot.version);}
+  if(snapshot?.id!==undefined){
+    return String(snapshot.id);
+  }
+
+  if(snapshot?.version!==undefined){
+    return("version-"+snapshot.version);
+  }
+
   return null;
 }
 
 function syncVersionBubbles(){
-  if(activeMode!=="group"||!window.shareConnected){return;}
+  if(activeMode!=="group"||!window.shareConnected){
+    return;
+  }
+
   const data=getSharedData();
+
   for(const snapshot of data.versions){
+
     const id=getVersionId(snapshot);
-    if(!id||seenVersionIds.has(id)){continue;}
+
+    if(!id||seenVersionIds.has(id)){
+      continue;
+    }
+
     seenVersionIds.add(id);
     versionBubbles.push(makeVersionBubble(snapshot,id));
   }
 }
 
 function makeVersionBubble(snapshot,id){
-  const size=random(VERSION_BUBBLE_MIN_SIZE,VERSION_BUBBLE_MAX_SIZE);
+  const size=random(
+    VERSION_BUBBLE_MIN_SIZE,
+    VERSION_BUBBLE_MAX_SIZE
+  );
+
   return {
     id,
     snapshot,
@@ -984,59 +1567,95 @@ function makeVersionBubble(snapshot,id){
 
 function updateVersionBubbles(){
   for(let i=versionBubbles.length-1;i>=0;i--){
+
     const b=versionBubbles[i];
+
     b.y-=b.speed;
     b.x+=sin(frameCount*0.6+b.phase)*b.drift;
     b.rotation+=b.rotationSpeed;
+
     b.x=constrain(b.x,b.size/2,width-b.size/2);
-    if(b.y<-b.size){versionBubbles.splice(i,1);}
+
+    if(b.y<-b.size){
+      versionBubbles.splice(i,1);
+    }
   }
 }
 
 function drawVersionBubbles(){
-  for(const b of versionBubbles){drawVersionBubble(b);}
+  for(const b of versionBubbles){
+    drawVersionBubble(b);
+  }
 }
 
 function drawRainbowRing(x,y,size,alpha,weight){
+
   noFill();
   strokeWeight(weight);
+
   stroke(98,214,206,alpha);
   arc(x,y,size,size,190,265);
+
   stroke(182,155,255,alpha);
   arc(x,y,size,size,265,335);
+
   stroke(255,156,203,alpha);
   arc(x,y,size,size,335,50);
+
   stroke(40,123,255,alpha);
   arc(x,y,size,size,50,120);
+
   stroke(255,230,109,alpha);
   arc(x,y,size,size,120,190);
 }
 
 function drawVersionBubble(b){
+
   const drawingDiameter=b.size*0.66;
+
   const previewArea={
-    x:b.x,y:b.y,
+    x:b.x,
+    y:b.y,
     radius:drawingDiameter/2,
     diameter:drawingDiameter,
     baseDiameter:drawingDiameter
   };
+
   noStroke();
   fill(12,18,25,220);
   circle(b.x,b.y,b.size*0.82);
+
   const snapshot=b.snapshot;
+
   if(snapshot&&Array.isArray(snapshot.strokes)){
     for(const strokeData of snapshot.strokes){
-      drawStroke(strokeData,snapshot.zoomLevel||MAX_ZOOM,previewArea);
+      drawStroke(
+        strokeData,
+        snapshot.zoomLevel||MAX_ZOOM,
+        previewArea
+      );
     }
   }
+
   push();
+
   translate(b.x,b.y);
   rotate(b.rotation);
+
   drawRainbowRing(0,0,b.size,b.alpha,2.5);
+
   noStroke();
   fill(255,255,255,180);
-  ellipse(-b.size*0.22,-b.size*0.25,b.size*0.22,b.size*0.10);
+
+  ellipse(
+    -b.size*0.22,
+    -b.size*0.25,
+    b.size*0.22,
+    b.size*0.10
+  );
+
   pop();
+
   noFill();
   stroke(255,255,255,125);
   strokeWeight(1);
@@ -1047,10 +1666,23 @@ function drawVersionBubble(b){
 
 function openVersionPreview(bubble){
   if(!bubble||activeVersionPreview){return;}
+
+  // Cancel a pending claim if a participant chooses
+  // to explore a version instead of beginning a turn.
+
+  if(collectiveClaimId&&!drawingMode){
+    releaseCollectiveDrawingLock();
+  }
+
   const index=versionBubbles.indexOf(bubble);
-  if(index!==-1){versionBubbles.splice(index,1);}
+
+  if(index!==-1){
+    versionBubbles.splice(index,1);
+  }
+
   const blurredBackground=get();
   blurredBackground.filter(BLUR,2);
+
   activeVersionPreview={
     snapshot:bubble.snapshot,
     x:bubble.x,
@@ -1066,33 +1698,71 @@ function openVersionPreview(bubble){
 
 function drawVersionPreview(){
   if(!activeVersionPreview){return;}
+
   const preview=activeVersionPreview;
   const elapsed=millis()-preview.startTime;
+
   if(preview.background){
     image(preview.background,0,0,width,height);
   }
+
   noStroke();
   fill(0,185);
   rect(0,0,width,height);
+
   const maximumSize=min(width-64,height*0.42,330);
-  const expandProgress=constrain(elapsed/VERSION_PREVIEW_EXPAND_TIME,0,1);
+
+  const expandProgress=constrain(
+    elapsed/VERSION_PREVIEW_EXPAND_TIME,
+    0,
+    1
+  );
+
   const easedExpansion=1-pow(1-expandProgress,3);
-  let previewSize=lerp(preview.startSize,maximumSize,easedExpansion);
-  const previewX=constrain(preview.x,previewSize/2+12,width-previewSize/2-12);
-  const previewY=constrain(preview.y,previewSize/2+65,height-previewSize/2-65);
+
+  let previewSize=lerp(
+    preview.startSize,
+    maximumSize,
+    easedExpansion
+  );
+
+  const previewX=constrain(
+    preview.x,
+    previewSize/2+12,
+    width-previewSize/2-12
+  );
+
+  const previewY=constrain(
+    preview.y,
+    previewSize/2+65,
+    height-previewSize/2-65
+  );
+
   let alpha=255;
+
   if(preview.popping){
-    const progress=constrain((millis()-preview.popStartTime)/VERSION_PREVIEW_POP_TIME,0,1);
+
+    const progress=constrain(
+      (millis()-preview.popStartTime)/VERSION_PREVIEW_POP_TIME,
+      0,
+      1
+    );
+
     previewSize*=1-progress;
     alpha=255*(1-progress);
+
     drawVersionPreviewPop(preview);
+
     if(progress>=1){
       activeVersionPreview=null;
       return;
     }
   }
+
   if(previewSize<=1){return;}
+
   const drawingDiameter=previewSize*0.82;
+
   const previewArea={
     x:previewX,
     y:previewY,
@@ -1100,64 +1770,120 @@ function drawVersionPreview(){
     diameter:drawingDiameter,
     baseDiameter:drawingDiameter
   };
+
   noStroke();
   fill(8,18,28,245*alpha/255);
   circle(previewX,previewY,previewSize);
+
   fill(16,16,16,245*alpha/255);
   circle(previewX,previewY,drawingDiameter);
+
   const snapshot=preview.snapshot;
+
   if(snapshot&&Array.isArray(snapshot.strokes)){
+
     for(const strokeData of snapshot.strokes){
-      drawStroke(strokeData,snapshot.zoomLevel||MAX_ZOOM,previewArea);
+
+      drawStroke(
+        strokeData,
+        snapshot.zoomLevel||MAX_ZOOM,
+        previewArea
+      );
     }
   }
+
   drawRainbowRing(previewX,previewY,previewSize,alpha,3);
+
   noFill();
   stroke(255,255,255,170*alpha/255);
   strokeWeight(1.5);
   circle(previewX,previewY,drawingDiameter);
+
   if(expandProgress>=0.92&&!preview.popping){
+
     const labelAlpha=map(expandProgress,0.92,1,0,255);
-    drawCurvedVersionLabel("VERSION "+snapshot.version,previewX,previewY,previewSize*0.57,labelAlpha);
+
+    drawCurvedVersionLabel(
+      "VERSION "+snapshot.version,
+      previewX,
+      previewY,
+      previewSize*0.57,
+      labelAlpha
+    );
+
     noStroke();
     fill(255,255,255,labelAlpha);
     textAlign(CENTER,CENTER);
     textSize(12);
-    text(window.sensorsEnabled?"SHAKE TO POP":"TAP TO POP",previewX,previewY+previewSize/2+30);
+
+    text(
+      window.sensorsEnabled?"SHAKE TO POP":"TAP TO POP",
+      previewX,
+      previewY+previewSize/2+30
+    );
   }
 }
 
 function drawCurvedVersionLabel(label,x,y,radius,alpha){
   push();
+
   textFont("Arial");
   textSize(13);
   textStyle(BOLD);
   textAlign(CENTER,CENTER);
   fill(255,255,255,alpha);
   noStroke();
+
   const totalWidth=textWidth(label);
-  const angleSpan=min(125,(totalWidth/radius)*57.2958);
+
+  const angleSpan=min(
+    125,
+    (totalWidth/radius)*57.2958
+  );
+
   let currentWidth=0;
+
   for(let i=0;i<label.length;i++){
+
     const character=label[i];
     const characterWidth=textWidth(character);
     const characterCenter=currentWidth+characterWidth/2;
-    const angle=map(characterCenter,0,totalWidth,-90-angleSpan/2,-90+angleSpan/2);
+
+    const angle=map(
+      characterCenter,
+      0,
+      totalWidth,
+      -90-angleSpan/2,
+      -90+angleSpan/2
+    );
+
     push();
-    translate(x+cos(angle)*radius,y+sin(angle)*radius);
+
+    translate(
+      x+cos(angle)*radius,
+      y+sin(angle)*radius
+    );
+
     rotate(angle+90);
     text(character,0,0);
+
     pop();
+
     currentWidth+=characterWidth;
   }
+
   pop();
 }
 
 function createVersionPreviewDroplets(x,y,size){
+
   const droplets=[];
+
   for(let i=0;i<30;i++){
+
     const angle=random(360);
     const speed=random(1.5,5.5);
+
     droplets.push({
       x,y,
       vx:cos(angle)*speed,
@@ -1169,30 +1895,47 @@ function createVersionPreviewDroplets(x,y,size){
       alpha:230
     });
   }
+
   return droplets;
 }
 
 function drawVersionPreviewPop(preview){
-  const progress=constrain((millis()-preview.popStartTime)/VERSION_PREVIEW_POP_TIME,0,1);
+
+  const progress=constrain(
+    (millis()-preview.popStartTime)/VERSION_PREVIEW_POP_TIME,
+    0,
+    1
+  );
+
   const eased=1-pow(1-progress,3);
   const centerX=preview.x;
   const centerY=preview.y;
   const baseSize=preview.startSize;
 
   for(let i=0;i<14;i++){
+
     const angle=i*(360/14)+sin(i*41)*12;
     const delay=(i%4)*0.035;
-    const splashProgress=constrain((progress-delay)/(1-delay),0,1);
+
+    const splashProgress=constrain(
+      (progress-delay)/(1-delay),
+      0,
+      1
+    );
+
     const splashEased=1-pow(1-splashProgress,2.5);
     const distance=baseSize*(0.12+splashEased*0.48);
     const streakLength=baseSize*(0.06+splashEased*0.12);
+
     const x1=centerX+cos(angle)*distance;
     const y1=centerY+sin(angle)*distance;
     const x2=centerX+cos(angle)*(distance+streakLength);
     const y2=centerY+sin(angle)*(distance+streakLength);
+
     stroke(255,255,255,190*(1-splashProgress));
     strokeWeight(2.5);
     strokeCap(ROUND);
+
     line(x1,y1,x2,y2);
   }
 
@@ -1205,14 +1948,29 @@ function drawVersionPreviewPop(preview){
   ];
 
   for(let i=0;i<splashColours.length;i++){
+
     const angle=i*72+18;
-    const splashProgress=constrain(progress-i*0.045,0,1);
+
+    const splashProgress=constrain(
+      progress-i*0.045,
+      0,
+      1
+    );
+
     const splashEased=1-pow(1-splashProgress,2.5);
     const distance=baseSize*(0.12+splashEased*0.48);
     const length=baseSize*0.12;
-    stroke(splashColours[i][0],splashColours[i][1],splashColours[i][2],180*(1-splashProgress));
+
+    stroke(
+      splashColours[i][0],
+      splashColours[i][1],
+      splashColours[i][2],
+      180*(1-splashProgress)
+    );
+
     strokeWeight(4);
     strokeCap(ROUND);
+
     line(
       centerX+cos(angle)*distance,
       centerY+sin(angle)*distance,
@@ -1226,31 +1984,59 @@ function drawVersionPreviewPop(preview){
   circle(centerX,centerY,baseSize*0.2*eased);
 
   for(const d of preview.droplets){
+
     d.x+=d.vx;
     d.y+=d.vy;
     d.vy+=0.025;
     d.alpha*=0.985;
+
     push();
+
     translate(d.x,d.y);
     rotate(atan2(d.vy,d.vx));
+
     noStroke();
     fill(d.r,d.g,d.b,d.alpha*(1-progress*0.5));
     ellipse(0,0,d.size*2.8,d.size*1.7);
+
     fill(255,255,255,d.alpha*0.35*(1-progress));
-    ellipse(-d.size*0.35,-d.size*0.25,d.size*0.55,d.size*0.25);
+
+    ellipse(
+      -d.size*0.35,
+      -d.size*0.25,
+      d.size*0.55,
+      d.size*0.25
+    );
+
     pop();
   }
 }
 
 function popVersionPreview(){
-  if(!activeVersionPreview||activeVersionPreview.popping){return;}
+  if(!activeVersionPreview||activeVersionPreview.popping){
+    return;
+  }
+
   const preview=activeVersionPreview;
-  if(millis()-preview.startTime<VERSION_PREVIEW_EXPAND_TIME){return;}
-  if(millis()-lastVersionShake<VERSION_PREVIEW_SHAKE_COOLDOWN){return;}
+
+  if(millis()-preview.startTime<VERSION_PREVIEW_EXPAND_TIME){
+    return;
+  }
+
+  if(millis()-lastVersionShake<VERSION_PREVIEW_SHAKE_COOLDOWN){
+    return;
+  }
+
   lastVersionShake=millis();
+
   preview.popping=true;
   preview.popStartTime=millis();
-  preview.droplets=createVersionPreviewDroplets(preview.x,preview.y,preview.startSize);
+
+  preview.droplets=createVersionPreviewDroplets(
+    preview.x,
+    preview.y,
+    preview.startSize
+  );
 }
 
 // SHAKE EVENT
@@ -1260,28 +2046,236 @@ function deviceShaken(){
     popVersionPreview();
     return;
   }
-  if(activeMode==="worldwide"&&worldwidePage==="response"&&!drawingMode&&window.shareConnected){
+
+  if(
+    activeMode==="worldwide"&&
+    worldwidePage==="response"&&
+    !drawingMode&&
+    window.shareConnected
+  ){
     if(millis()-anonymousRevealTime<450){return;}
     if(millis()-anonymousLastShake<850){return;}
+
     anonymousLastShake=millis();
     beginIndependentResponse();
   }
 }
 
+// COLLECTIVE DRAWING LOCK
+
+// Return the currently valid shared drawing lock.
+// Expired locks are treated as available.
+
+function getCollectiveDrawingLock(){
+
+  const lock=getGroupState()?.drawingLock;
+
+  return lock?.owner&&Number(lock.expiresAt)>Date.now()?
+    lock:
+    null;
+}
+
+// Check whether this drawing attempt still owns the lock.
+
+function ownsCollectiveDrawingLock(){
+
+  return !!collectiveClaimId&&
+    getCollectiveDrawingLock()?.owner===collectiveClaimId;
+}
+
+// Release only this phone's own drawing lock.
+// Never release a lock belonging to another participant.
+
+function releaseCollectiveDrawingLock(){
+
+  const group=getGroupState();
+
+  if(
+    window.shareConnected&&
+    collectiveClaimId&&
+    group?.drawingLock?.owner===collectiveClaimId
+  ){
+    group.drawingLock=null;
+  }
+
+  collectiveClaimId=null;
+  collectiveClaimAt=0;
+  collectiveLastRenewal=0;
+}
+
+// Maintain the drawing lock while the participant
+// remains connected and in Collective Mode.
+
+function updateCollectiveDrawingLock(){
+
+  if(!window.shareConnected||!collectiveClaimId){
+    return;
+  }
+
+  // Stop the local drawing interaction if ownership
+  // has been lost or the lock has expired.
+
+  if(!ownsCollectiveDrawingLock()){
+
+    releaseCollectiveDrawingLock();
+
+    if(drawingMode){
+
+      drawingMode=false;
+      eraserMode=false;
+
+      localStrokes=[];
+      currentStroke=null;
+
+      brushAdjustmentActive=false;
+      brushPermissionPending=false;
+    }
+
+    return;
+  }
+
+  const now=Date.now();
+
+  // Wait briefly for shared-state synchronization
+  // before enabling the drawing interface.
+
+  if(
+    !drawingMode&&
+    now-collectiveClaimAt>=COLLECTIVE_LOCK_CONFIRM_MS
+  ){
+    drawingMode=true;
+    eraserMode=false;
+    localStrokes=[];
+    currentStroke=null;
+  }
+
+  // Renew the lock periodically so drawing can continue
+  // for longer than the original 30-second expiry.
+
+  if(
+    now-collectiveLastRenewal>=
+    COLLECTIVE_LOCK_REFRESH_MS
+  ){
+
+    const group=getGroupState();
+
+    if(!group){return;}
+
+    group.drawingLock={
+      owner:collectiveClaimId,
+      expiresAt:now+COLLECTIVE_LOCK_MS
+    };
+
+    collectiveLastRenewal=now;
+  }
+}
+
+// COLLECTIVE DRAWING-IN-PROGRESS NOTIFICATION
+
+function drawCollectiveDrawingNotice(){
+
+  const lock=getCollectiveDrawingLock();
+
+  if(
+    !lock||
+    lock.owner===collectiveClaimId||
+    drawingMode||
+    activeVersionPreview
+  ){
+    return;
+  }
+
+  const label="someone is drawing right now";
+
+  push();
+
+  rectMode(CENTER);
+  textAlign(CENTER,CENTER);
+  textSize(15);
+
+  noStroke();
+  fill(0,215);
+
+  const noticeWidth=min(
+    width-24,
+    textWidth(label)+30
+  );
+
+  rect(
+    canvasArea.x,
+    canvasArea.y,
+    noticeWidth,
+    40,
+    10
+  );
+
+  fill(WHITE);
+
+  text(
+    label,
+    canvasArea.x,
+    canvasArea.y
+  );
+
+  pop();
+}
+
 // COLLECTIVE FOOTER
 
 function drawFooter(){
-  drawButton(leftButton,drawingMode?"DRAWING":"MY TURN");
-  drawButton(rightButton,drawingMode?"FINISH":"PASS");
+
+  const busy=
+    !drawingMode&&
+    (
+      !!getCollectiveDrawingLock()||
+      !!collectiveClaimId
+    );
+
+  const unavailable=
+    !window.shareConnected||
+    (drawingMode&&!ownsCollectiveDrawingLock());
+
+  if(busy||unavailable){
+
+    drawDisabledCollectiveButton(
+      leftButton,
+      drawingMode?
+        "DRAWING":
+        collectiveClaimId?
+          "STARTING...":
+          "MY TURN"
+    );
+
+    drawDisabledCollectiveButton(
+      rightButton,
+      drawingMode?"FINISH":"PASS"
+    );
+
+  }else{
+
+    drawButton(
+      leftButton,
+      drawingMode?"DRAWING":"MY TURN"
+    );
+
+    drawButton(
+      rightButton,
+      drawingMode?"FINISH":"PASS"
+    );
+  }
+
   noStroke();
   fill(MUTED);
   textAlign(CENTER,TOP);
   textSize(11);
+
   text(
     drawingMode?
-      (eraserMode?
-        "Erasing your own strokes. Tap ER to draw again.":
-        "Add to the drawing, then finish your turn."):
+      (
+        eraserMode?
+          "Erasing your own strokes. Tap ER to draw again.":
+          "Add to the drawing, then finish your turn."
+      ):
       "Tap the floating bubbles while you wait.",
     width/2,
     height-22
@@ -1291,24 +2285,70 @@ function drawFooter(){
 // COLLECTIVE TURN MANAGEMENT
 
 function startTurn(){
-  if(!window.shareConnected){return;}
-  drawingMode=true;
-  eraserMode=false;
-  localStrokes=[];
-  currentStroke=null;
+
+  // Do not begin if another participant already holds
+  // the lock or this phone is currently claiming it.
+
+  if(
+    !window.shareConnected||
+    drawingMode||
+    collectiveClaimId||
+    getCollectiveDrawingLock()
+  ){
+    return;
+  }
+
+  const group=getGroupState();
+
+  if(!group){
+    return;
+  }
+
+  const now=Date.now();
+
+  collectiveClaimId=worldwideId();
+  collectiveClaimAt=now;
+  collectiveLastRenewal=now;
+
+  group.drawingLock={
+    owner:collectiveClaimId,
+    expiresAt:now+COLLECTIVE_LOCK_MS
+  };
+
+  // Drawing is enabled by updateCollectiveDrawingLock()
+  // after the brief synchronization confirmation period.
 }
 
 function finishTurn(){
-  if(!window.shareConnected){return;}
+
+  // Only the active lock owner can submit a drawing.
+
+  if(
+    !window.shareConnected||
+    !drawingMode||
+    !ownsCollectiveDrawingLock()
+  ){
+    return;
+  }
+
   const group=getGroupState();
-  if(!group){return;}
+
+  if(!group){
+    return;
+  }
+
   mouseReleased();
+
   const data=getSharedData();
 
   if(localStrokes.length>0){
+
     const nextVersion=data.version+1;
     const nextTurn=data.turnCount+1;
-    const completedStrokes=data.strokes.concat(localStrokes);
+
+    const completedStrokes=
+      data.strokes.concat(localStrokes);
+
     group.strokes=completedStrokes;
     group.version=nextVersion;
     group.lastAction="edited";
@@ -1322,23 +2362,49 @@ function finishTurn(){
     };
 
     group.versions=data.versions.concat([snapshot]);
+
   }else{
+
     group.lastAction="passed";
   }
 
   group.turnCount=data.turnCount+1;
+
+  // Release the lock after the existing artwork,
+  // version and turn updates have been made.
+
+  releaseCollectiveDrawingLock();
+
   drawingMode=false;
   eraserMode=false;
+
   localStrokes=[];
   currentStroke=null;
+
   brushAdjustmentActive=false;
   brushPermissionPending=false;
 }
 
 function passTurn(){
-  if(!window.shareConnected){return;}
+
+  // Waiting participants cannot pass while another
+  // participant is drawing or claiming the turn.
+
+  if(
+    !window.shareConnected||
+    drawingMode||
+    collectiveClaimId||
+    getCollectiveDrawingLock()
+  ){
+    return;
+  }
+
   const group=getGroupState();
-  if(!group){return;}
+
+  if(!group){
+    return;
+  }
+
   group.lastAction="passed";
   group.turnCount=(Number(group.turnCount)||0)+1;
 }
@@ -1346,22 +2412,39 @@ function passTurn(){
 // ANONYMOUS COLLECTION HELPERS
 
 function worldwideId(){
-  if(globalThis.crypto&&typeof globalThis.crypto.randomUUID==="function"){
+
+  if(
+    globalThis.crypto&&
+    typeof globalThis.crypto.randomUUID==="function"
+  ){
     return globalThis.crypto.randomUUID();
   }
-  return(Date.now().toString(36)+"-"+Math.random().toString(36).slice(2));
+
+  return(
+    Date.now().toString(36)+
+    "-"+
+    Math.random().toString(36).slice(2)
+  );
 }
 
 function worldwideArtworks(){
+
   const state=getWorldwideState();
-  if(!Array.isArray(state?.artworks)){return[];}
+
+  if(!Array.isArray(state?.artworks)){
+    return[];
+  }
+
   const valid=state.artworks.filter(
     artwork=>artwork&&artwork.id&&Array.isArray(artwork.strokes)
   );
+
   const unique=new Map();
 
   for(const artwork of valid){
+
     const previous=unique.get(artwork.id);
+
     if(!previous||Number(artwork.version)>=Number(previous.version)){
       unique.set(artwork.id,artwork);
     }
@@ -1371,50 +2454,78 @@ function worldwideArtworks(){
 }
 
 function worldwidePrompts(){
-  return Array.from(new Set(DEFAULT_PROMPTS.map(p=>p.trim()).filter(Boolean)));
+  return Array.from(
+    new Set(DEFAULT_PROMPTS.map(p=>p.trim()).filter(Boolean))
+  );
 }
 
 function worldwideArtwork(id){
+
   if(!id){return null;}
-  return(worldwideArtworks().find(artwork=>artwork.id===id)||null);
+
+  return(
+    worldwideArtworks().find(artwork=>artwork.id===id)||
+    null
+  );
 }
 
 function worldwidePick(items){
+
   if(!items.length){return null;}
+
   return items[Math.floor(Math.random()*items.length)];
 }
 
 function anonymousShuffle(items){
+
   const shuffled=items.slice();
+
   for(let i=shuffled.length-1;i>0;i--){
+
     const j=Math.floor(Math.random()*(i+1));
     const temporary=shuffled[i];
+
     shuffled[i]=shuffled[j];
     shuffled[j]=temporary;
   }
+
   return shuffled;
 }
 
 function isPromptResponse(artwork){
+
   if(!artwork){return false;}
-  if(artwork.kind==="prompt-response"||artwork.type==="prompt-response"){
+
+  if(
+    artwork.kind==="prompt-response"||
+    artwork.type==="prompt-response"
+  ){
     return true;
   }
+
   return false;
 }
 
 function getArtworkPrompt(artwork){
+
   if(!artwork){return"";}
+
   return(artwork.prompt||"");
 }
 
 function synchronizeOriginalPrompts(){
+
   const state=getWorldwideState();
+
   if(!state){return;}
+
   const prompts=worldwidePrompts().map(
     (text,index)=>({id:"seed-prompt-"+index,text})
   );
-  const existing=Array.isArray(state.prompts)?state.prompts:[];
+
+  const existing=Array.isArray(state.prompts)?
+    state.prompts:
+    [];
 
   if(JSON.stringify(existing)!==JSON.stringify(prompts)){
     state.prompts=prompts;
@@ -1424,6 +2535,7 @@ function synchronizeOriginalPrompts(){
 // IMPORT STARTING ARTWORKS
 
 async function prepareWorldwide(){
+
   if(!window.shareConnected||!ensureSharedStructure()){
     return false;
   }
@@ -1432,11 +2544,12 @@ async function prepareWorldwide(){
 
   const existingArtworks=worldwideArtworks();
 
-  const allStartingArtworksPresent=STARTING_ARTWORK_FILES.every(
-    (filename,index)=>existingArtworks.some(
-      artwork=>artwork.id==="starting-artwork-"+(index+1)
-    )
-  );
+  const allStartingArtworksPresent=
+    STARTING_ARTWORK_FILES.every(
+      (filename,index)=>existingArtworks.some(
+        artwork=>artwork.id==="starting-artwork-"+(index+1)
+      )
+    );
 
   if(worldwideSeedsLoaded&&allStartingArtworksPresent){
     return true;
@@ -1447,37 +2560,53 @@ async function prepareWorldwide(){
   }
 
   worldwideSeedPending=(async()=>{
+
     const importedArtworks=[];
 
-    await Promise.all(STARTING_ARTWORK_FILES.map(async(filename,index)=>{
-      const expectedId="starting-artwork-"+(index+1);
+    await Promise.all(
+      STARTING_ARTWORK_FILES.map(async(filename,index)=>{
 
-      if(worldwideArtwork(expectedId)){return;}
+        const expectedId="starting-artwork-"+(index+1);
 
-      try{
-        const response=await fetch("./"+filename,{cache:"no-cache"});
-
-        if(!response.ok){
-          throw new Error("HTTP "+response.status);
+        if(worldwideArtwork(expectedId)){
+          return;
         }
 
-        const data=await response.json();
+        try{
 
-        if(
-          data.format!=="bubble-pop-artwork"||
-          data.artwork?.id!==expectedId||
-          !Array.isArray(data.artwork.strokes)
-        ){
-          throw new Error("Invalid artwork file");
+          const response=await fetch(
+            "./"+filename,
+            {cache:"no-cache"}
+          );
+
+          if(!response.ok){
+            throw new Error("HTTP "+response.status);
+          }
+
+          const data=await response.json();
+
+          if(
+            data.format!=="bubble-pop-artwork"||
+            data.artwork?.id!==expectedId||
+            !Array.isArray(data.artwork.strokes)
+          ){
+            throw new Error("Invalid artwork file");
+          }
+
+          importedArtworks.push(data.artwork);
+
+          console.log("Loaded:",filename);
+
+        }catch(error){
+
+          console.warn(
+            "Starting artwork unavailable:",
+            filename,
+            error
+          );
         }
-
-        importedArtworks.push(data.artwork);
-        console.log("Loaded:",filename);
-
-      }catch(error){
-        console.warn("Starting artwork unavailable:",filename,error);
-      }
-    }));
+      })
+    );
 
     const state=getWorldwideState();
 
@@ -1487,12 +2616,17 @@ async function prepareWorldwide(){
 
     const collection=cloneData(worldwideArtworks());
     const knownIds=new Set(collection.map(artwork=>artwork.id));
+
     let changed=false;
 
     for(const artwork of importedArtworks){
+
       if(!knownIds.has(artwork.id)){
+
         collection.push(cloneData(artwork));
+
         knownIds.add(artwork.id);
+
         changed=true;
       }
     }
@@ -1502,17 +2636,29 @@ async function prepareWorldwide(){
     }
 
     synchronizeOriginalPrompts();
+
     worldwideSeedsLoaded=true;
 
-    console.log("Anonymous collection:",worldwideArtworks().length,"artworks");
-    console.log("Artwork IDs:",worldwideArtworks().map(artwork=>artwork.id));
+    console.log(
+      "Anonymous collection:",
+      worldwideArtworks().length,
+      "artworks"
+    );
+
+    console.log(
+      "Artwork IDs:",
+      worldwideArtworks().map(artwork=>artwork.id)
+    );
 
     return true;
   })();
 
   try{
+
     return await worldwideSeedPending;
+
   }finally{
+
     worldwideSeedPending=null;
   }
 }
@@ -1520,6 +2666,7 @@ async function prepareWorldwide(){
 // ANONYMOUS NAVIGATION
 
 function resetAnonymousDrawing(){
+
   drawingMode=false;
   eraserMode=false;
   localStrokes=[];
@@ -1532,12 +2679,15 @@ function resetAnonymousDrawing(){
 }
 
 function anonymousDiscover(){
+
   resetAnonymousDrawing();
+
   worldwidePage="discover";
   worldwidePrompt="";
   anonymousPurpose="contribution";
   anonymousPop=null;
   anonymousCollectionKey="";
+
   updateAnonymousMediaQueue();
 
   if(!anonymousBubbles.length){
@@ -1546,6 +2696,7 @@ function anonymousDiscover(){
 }
 
 function worldwideOpenArtwork(id){
+
   const artwork=worldwideArtwork(id);
 
   if(!artwork){
@@ -1564,10 +2715,13 @@ function worldwideOpenArtwork(id){
   anonymousRevealTime=millis();
 
   if(isPromptResponse(artwork)){
+
     worldwidePage="response";
     worldwidePrompt=getArtworkPrompt(artwork);
     anonymousPurpose="prompt-response";
+
   }else{
+
     worldwidePage="view";
     worldwidePrompt="";
     anonymousPurpose="contribution";
@@ -1575,6 +2729,7 @@ function worldwideOpenArtwork(id){
 }
 
 function worldwideOpenPrompt(promptText){
+
   drawingMode=false;
   eraserMode=false;
   localStrokes=[];
@@ -1590,6 +2745,7 @@ function worldwideOpenPrompt(promptText){
 }
 
 function worldwideOpenFreeBubble(){
+
   drawingMode=false;
   eraserMode=false;
   localStrokes=[];
@@ -1607,30 +2763,56 @@ function worldwideOpenFreeBubble(){
 // ANONYMOUS HEADER
 
 function drawAnonymousHeader(subtitle){
+
   const state=getWorldwideState();
+
   noStroke();
   fill(WHITE);
   textAlign(LEFT,TOP);
   textSize(25);
+
   text("bubble pop",20,18);
+
   fill(MUTED);
   textSize(13);
   text(subtitle||"Anonymous",21,53);
+
   textSize(11);
-  text("Bubbles popped: "+(state?.bubblePopCount||0),21,83);
+  text(
+    "Bubbles popped: "+(state?.bubblePopCount||0),
+    21,
+    83
+  );
+
   drawSmallTextButton(worldwideBackButton,"MODES");
+
   fill(MUTED);
   textAlign(RIGHT,TOP);
   textSize(10);
-  text(window.shareConnected?"CONNECTED":"CONNECTING...",width-20,25);
+
+  text(
+    window.shareConnected?"CONNECTED":"CONNECTING...",
+    width-20,
+    25
+  );
 }
 
 function setAnonymousButtons(layout){
+
   if(layout==="single"){
-    anonymousPrimaryButton={x:18,y:height-84,w:width-36,h:50};
+
+    anonymousPrimaryButton={
+      x:18,
+      y:height-84,
+      w:width-36,
+      h:50
+    };
+
     anonymousSecondaryButton=null;
+
     return;
   }
+
   anonymousPrimaryButton={...leftButton};
   anonymousSecondaryButton={...rightButton};
 }
@@ -1638,14 +2820,23 @@ function setAnonymousButtons(layout){
 // ANONYMOUS LOADING SCREEN
 
 function drawAnonymousLoading(){
+
   drawAnonymousHeader("Anonymous");
+
   noStroke();
   fill(MUTED);
   textAlign(CENTER,CENTER);
   textSize(14);
-  text(worldwideMessage||"Preparing the collection...",width/2,height/2);
 
-  if(!window.shareConnected||!getWorldwideState()){return;}
+  text(
+    worldwideMessage||"Preparing the collection...",
+    width/2,
+    height/2
+  );
+
+  if(!window.shareConnected||!getWorldwideState()){
+    return;
+  }
 
   if(anonymousLoading||millis()-anonymousLastLoadAttempt<2000){
     return;
@@ -1655,16 +2846,27 @@ function drawAnonymousLoading(){
   anonymousLastLoadAttempt=millis();
 
   prepareWorldwide()
+
     .then(ready=>{
-      if(ready&&activeMode==="worldwide"&&worldwidePage==="loading"){
+
+      if(
+        ready&&
+        activeMode==="worldwide"&&
+        worldwidePage==="loading"
+      ){
         anonymousDiscover();
       }
     })
+
     .catch(error=>{
+
       console.error("Collection loading failed:",error);
+
       worldwideMessage="Unable to load the collection. Retrying...";
     })
+
     .finally(()=>{
+
       anonymousLoading=false;
     });
 }
@@ -1672,6 +2874,7 @@ function drawAnonymousLoading(){
 // ANONYMOUS MEDIA COLLECTION
 
 function getAnonymousMedia(){
+
   const artworkMedia=worldwideArtworks().map(
     artwork=>({
       type:isPromptResponse(artwork)?"response":"artwork",
@@ -1693,10 +2896,14 @@ function getAnonymousMedia(){
 }
 
 function anonymousSignature(){
-  return JSON.stringify(getAnonymousMedia().map(media=>media.key));
+
+  return JSON.stringify(
+    getAnonymousMedia().map(media=>media.key)
+  );
 }
 
 function updateAnonymousMediaQueue(){
+
   const media=getAnonymousMedia();
   const currentKeys=new Set(media.map(item=>item.key));
 
@@ -1704,10 +2911,14 @@ function updateAnonymousMediaQueue(){
     item=>currentKeys.has(item.key)
   );
 
-  const newMedia=media.filter(item=>!anonymousKnownMedia.has(item.key));
+  const newMedia=media.filter(
+    item=>!anonymousKnownMedia.has(item.key)
+  );
 
   if(newMedia.length){
-    anonymousMediaQueue=anonymousShuffle(newMedia).concat(anonymousMediaQueue);
+
+    anonymousMediaQueue=
+      anonymousShuffle(newMedia).concat(anonymousMediaQueue);
   }
 
   anonymousKnownMedia=currentKeys;
@@ -1715,7 +2926,9 @@ function updateAnonymousMediaQueue(){
 }
 
 function nextAnonymousMedia(ignoredBubble){
+
   updateAnonymousMediaQueue();
+
   const media=getAnonymousMedia();
 
   if(!media.length){
@@ -1733,18 +2946,25 @@ function nextAnonymousMedia(ignoredBubble){
   );
 
   if(index===-1){
-    const available=media.filter(item=>!activeKeys.has(item.key));
+
+    const available=media.filter(
+      item=>!activeKeys.has(item.key)
+    );
+
     if(available.length){
+
       anonymousMediaQueue=anonymousShuffle(available);
       index=0;
     }
   }
 
   if(index!==-1){
+
     return anonymousMediaQueue.splice(index,1)[0];
   }
 
   if(!anonymousMediaQueue.length){
+
     anonymousMediaQueue=anonymousShuffle(media);
   }
 
@@ -1754,7 +2974,12 @@ function nextAnonymousMedia(ignoredBubble){
 // CREATE ANONYMOUS FLOATING BUBBLE
 
 function makeAnonymousBubble(content,initialPosition){
-  const size=random(ANONYMOUS_MIN_SIZE,min(ANONYMOUS_MAX_SIZE,width*0.25));
+
+  const size=random(
+    ANONYMOUS_MIN_SIZE,
+    min(ANONYMOUS_MAX_SIZE,width*0.25)
+  );
+
   const radius=size/2;
   const top=155;
   const bottom=height-35;
@@ -1766,7 +2991,9 @@ function makeAnonymousBubble(content,initialPosition){
     height+random(5,75);
 
   if(initialPosition){
+
     for(let attempt=0;attempt<70;attempt++){
+
       const overlaps=anonymousBubbles.some(
         bubble=>dist(x,y,bubble.x,bubble.y)<(size+bubble.size)*0.47
       );
@@ -1791,21 +3018,32 @@ function makeAnonymousBubble(content,initialPosition){
 }
 
 function buildAnonymousBubbles(){
+
   anonymousBubbles=[];
+
   updateAnonymousMediaQueue();
 
-  const mediaCount=ANONYMOUS_BUBBLE_COUNT-ANONYMOUS_FREE_COUNT;
+  const mediaCount=
+    ANONYMOUS_BUBBLE_COUNT-ANONYMOUS_FREE_COUNT;
+
   const media=getAnonymousMedia();
 
   if(media.length){
+
     for(let i=0;i<mediaCount;i++){
+
       const content=nextAnonymousMedia();
+
       if(!content){continue;}
-      anonymousBubbles.push(makeAnonymousBubble(content,true));
+
+      anonymousBubbles.push(
+        makeAnonymousBubble(content,true)
+      );
     }
   }
 
   for(let i=0;i<ANONYMOUS_FREE_COUNT;i++){
+
     anonymousBubbles.push(
       makeAnonymousBubble(
         {type:"free",id:"free-"+i,key:"free-"+i},
@@ -1821,14 +3059,18 @@ function buildAnonymousBubbles(){
 // ANONYMOUS FLOATING MOVEMENT
 
 function updateAnonymousBubbles(){
+
   if(anonymousSignature()!==anonymousCollectionKey){
+
     updateAnonymousMediaQueue();
   }
 
   for(let i=0;i<anonymousBubbles.length;i++){
+
     const bubble=anonymousBubbles[i];
 
     if(anonymousPop&&anonymousPop.bubble===bubble){
+
       continue;
     }
 
@@ -1843,11 +3085,19 @@ function updateAnonymousBubbles(){
     );
 
     if(bubble.y+bubble.size/2<150){
+
       let content;
 
       if(bubble.type==="free"){
-        content={type:"free",id:bubble.id,key:bubble.key};
+
+        content={
+          type:"free",
+          id:bubble.id,
+          key:bubble.key
+        };
+
       }else{
+
         content=nextAnonymousMedia(bubble);
       }
 
@@ -1859,27 +3109,35 @@ function updateAnonymousBubbles(){
 // ANONYMOUS MYSTERY BUBBLE
 
 function drawAnonymousMediaBubble(bubble){
+
   push();
+
   noStroke();
   fill(12,16,24,195);
   circle(bubble.x,bubble.y,bubble.size*0.94);
+
   pop();
 
   drawWaitingBubble(bubble);
 
   push();
+
   noStroke();
   fill(255,255,255,230);
   textAlign(CENTER,CENTER);
   textSize(bubble.size*0.38);
+
   text("?",bubble.x,bubble.y);
+
   pop();
 }
 
 // ANONYMOUS DISCOVERY SCREEN
 
 function drawAnonymousDiscovery(){
+
   if(!anonymousBubbles.length){
+
     buildAnonymousBubbles();
   }
 
@@ -1891,7 +3149,9 @@ function drawAnonymousDiscovery(){
   drawingContext.clip();
 
   for(const bubble of anonymousBubbles){
+
     if(anonymousPop&&anonymousPop.bubble===bubble){
+
       continue;
     }
 
@@ -1899,6 +3159,7 @@ function drawAnonymousDiscovery(){
   }
 
   drawAnonymousPop();
+
   drawingContext.restore();
 
   drawAnonymousHeader("Anonymous");
@@ -1907,16 +3168,23 @@ function drawAnonymousDiscovery(){
   fill(WHITE);
   textAlign(CENTER,CENTER);
   textSize(25);
+
   text("pop a bubble",width/2,119);
 
   fill(MUTED);
   textSize(11);
-  text("Discover something within the collection.",width/2,140);
+
+  text(
+    "Discover something within the collection.",
+    width/2,
+    140
+  );
 
   noStroke();
   fill(MUTED);
   textAlign(CENTER,CENTER);
   textSize(10);
+
   text(
     worldwideArtworks().length+" artworks in this collection",
     width/2,
@@ -1927,11 +3195,16 @@ function drawAnonymousDiscovery(){
 // ANONYMOUS BUBBLE POP COUNTER
 
 function incrementAnonymousPopCount(){
-  if(!window.shareConnected){return;}
+
+  if(!window.shareConnected){
+    return;
+  }
 
   const state=getWorldwideState();
 
-  if(!state){return;}
+  if(!state){
+    return;
+  }
 
   state.bubblePopCount=(Number(state.bubblePopCount)||0)+1;
 }
@@ -1939,7 +3212,10 @@ function incrementAnonymousPopCount(){
 // ANONYMOUS BUBBLE POPPING
 
 function beginAnonymousPop(bubble){
-  if(anonymousPop||!window.shareConnected){return;}
+
+  if(anonymousPop||!window.shareConnected){
+    return;
+  }
 
   anonymousPop={
     bubble,
@@ -1953,9 +3229,13 @@ function beginAnonymousPop(bubble){
 }
 
 function drawAnonymousPop(){
-  if(!anonymousPop){return;}
+
+  if(!anonymousPop){
+    return;
+  }
 
   const animation=anonymousPop;
+
   const progress=constrain(
     (millis()-animation.startTime)/ANONYMOUS_POP_DURATION,
     0,
@@ -1967,6 +3247,7 @@ function drawAnonymousPop(){
   noFill();
   stroke(255,255,255,alpha);
   strokeWeight(2);
+
   circle(
     animation.x,
     animation.y,
@@ -1982,9 +3263,15 @@ function drawAnonymousPop(){
   ];
 
   for(let i=0;i<10;i++){
+
     const angle=i*36;
-    const distance=animation.size*(0.28+progress*0.65);
-    const dropletColour=color(colours[i%colours.length]);
+
+    const distance=
+      animation.size*(0.28+progress*0.65);
+
+    const dropletColour=color(
+      colours[i%colours.length]
+    );
 
     dropletColour.setAlpha(alpha);
 
@@ -1999,39 +3286,52 @@ function drawAnonymousPop(){
   }
 
   if(progress>=1){
+
     const bubble=animation.bubble;
+
     anonymousPop=null;
 
     const index=anonymousBubbles.indexOf(bubble);
 
     if(index!==-1){
+
       let replacement;
 
       if(bubble.type==="free"){
+
         replacement={
           type:"free",
           id:bubble.id,
           key:bubble.key
         };
+
       }else{
+
         replacement=nextAnonymousMedia(bubble);
       }
 
-      anonymousBubbles[index]=makeAnonymousBubble(replacement,false);
+      anonymousBubbles[index]=
+        makeAnonymousBubble(replacement,false);
     }
 
     if(bubble.type==="artwork"||bubble.type==="response"){
+
       worldwideOpenArtwork(bubble.id);
+
       return;
     }
 
     if(bubble.type==="prompt"){
+
       worldwideOpenPrompt(bubble.text);
+
       return;
     }
 
     if(bubble.type==="free"){
+
       worldwideOpenFreeBubble();
+
       return;
     }
   }
@@ -2040,6 +3340,7 @@ function drawAnonymousPop(){
 // ANONYMOUS PROMPT TEXT
 
 function drawPromptInsideBubble(promptText){
+
   noStroke();
   fill(WHITE);
   textAlign(CENTER,CENTER);
@@ -2055,7 +3356,9 @@ function drawPromptInsideBubble(promptText){
 }
 
 function drawPromptAboveArtwork(promptText){
-  const canvasTop=canvasArea.y-canvasArea.radius;
+
+  const canvasTop=
+    canvasArea.y-canvasArea.radius;
 
   noStroke();
   fill(WHITE);
@@ -2076,18 +3379,24 @@ function drawPromptAboveArtwork(promptText){
 // ANONYMOUS REVEAL SCREEN
 
 function drawAnonymousReveal(){
+
   const isPrompt=worldwidePage==="prompt";
   const isFree=worldwidePage==="free";
   const isResponse=worldwidePage==="response";
+
   const artwork=worldwideArtwork(worldwideSelected);
 
   if(!isPrompt&&!isFree&&!artwork){
+
     anonymousDiscover();
+
     return;
   }
 
   drawAnonymousHeader("Anonymous");
+
   drawCircleBackground();
+
   drawRainbowRing(
     canvasArea.x,
     canvasArea.y,
@@ -2097,27 +3406,43 @@ function drawAnonymousReveal(){
   );
 
   if(isPrompt||isFree){
+
     drawPromptInsideBubble(worldwidePrompt);
+
   }else{
-    worldwideTools.zoomLevel=Number(artwork.zoomLevel)||MAX_ZOOM;
+
+    worldwideTools.zoomLevel=
+      Number(artwork.zoomLevel)||MAX_ZOOM;
 
     for(const strokeData of artwork.strokes){
+
       drawStroke(strokeData);
     }
 
     if(isResponse){
+
       drawPromptAboveArtwork(getArtworkPrompt(artwork));
+
     }else{
+
       noStroke();
       fill(MUTED);
       textAlign(CENTER,CENTER);
       textSize(12);
-      text("Version "+artwork.version,width/2,118);
+
+      text(
+        "Version "+artwork.version,
+        width/2,
+        118
+      );
     }
   }
 
   if(isResponse){
-    const bottomOfArtwork=canvasArea.y+canvasArea.radius;
+
+    const bottomOfArtwork=
+      canvasArea.y+canvasArea.radius;
+
     const instructionY=min(
       height-150,
       max(bottomOfArtwork+42,height-175)
@@ -2146,12 +3471,27 @@ function drawAnonymousReveal(){
     );
 
     if(window.sensorsEnabled){
+
       setAnonymousButtons("single");
-      drawSecondaryButton(anonymousPrimaryButton,"PASS");
+
+      drawSecondaryButton(
+        anonymousPrimaryButton,
+        "PASS"
+      );
+
     }else{
+
       setAnonymousButtons("double");
-      drawButton(anonymousPrimaryButton,"CREATE YOUR OWN");
-      drawSecondaryButton(anonymousSecondaryButton,"PASS");
+
+      drawButton(
+        anonymousPrimaryButton,
+        "CREATE YOUR OWN"
+      );
+
+      drawSecondaryButton(
+        anonymousSecondaryButton,
+        "PASS"
+      );
     }
 
     return;
@@ -2165,11 +3505,14 @@ function drawAnonymousReveal(){
   setAnonymousButtons("double");
 
   if(contributed){
+
     drawSecondaryButton(
       anonymousPrimaryButton,
       "ALREADY CONTRIBUTED"
     );
+
   }else{
+
     drawButton(
       anonymousPrimaryButton,
       "CONTRIBUTE"
@@ -2189,14 +3532,17 @@ function drawAnonymousReveal(){
   let instruction="Become part of this artwork.";
 
   if(isPrompt){
+
     instruction="Create your own interpretation.";
   }
 
   if(isFree){
+
     instruction="Start something new.";
   }
 
   if(contributed){
+
     instruction="You have already added to this artwork.";
   }
 
@@ -2210,40 +3556,55 @@ function drawAnonymousReveal(){
 // ANONYMOUS START DRAWING
 
 function worldwideStartDrawing(){
-  if(!window.shareConnected){return;}
+
+  if(!window.shareConnected){
+    return;
+  }
 
   anonymousDrawingReturnPage=worldwidePage;
 
   let artwork=null;
 
   if(anonymousPurpose==="contribution"){
-    if(worldwideSelected&&worldwideVisited.has(worldwideSelected)){
-      worldwideMessage="You have already contributed to this artwork.";
+
+    if(
+      worldwideSelected&&
+      worldwideVisited.has(worldwideSelected)
+    ){
+      worldwideMessage=
+        "You have already contributed to this artwork.";
+
       return;
     }
 
     artwork=worldwideArtwork(worldwideSelected);
 
     if(!artwork){
+
       worldwideMessage="This artwork is unavailable.";
+
       return;
     }
 
     if(isPromptResponse(artwork)){
+
       return;
     }
   }
 
   worldwideBase=artwork?cloneData(artwork):null;
 
-  worldwideTools.zoomLevel=Number(artwork?.zoomLevel)||MAX_ZOOM;
+  worldwideTools.zoomLevel=
+    Number(artwork?.zoomLevel)||MAX_ZOOM;
 
   drawingMode=true;
   eraserMode=false;
   brushAdjustmentActive=false;
   brushPermissionPending=false;
+
   localStrokes=[];
   currentStroke=null;
+
   worldwidePage="draw";
   worldwideMessage="";
 }
@@ -2251,13 +3612,21 @@ function worldwideStartDrawing(){
 // BEGIN ANONYMOUS CONTRIBUTION
 
 function beginAnonymousContribution(){
+
   if(worldwidePage==="view"){
+
     anonymousPurpose="contribution";
+
   }else if(worldwidePage==="prompt"){
+
     anonymousPurpose="prompt-response";
+
   }else if(worldwidePage==="free"){
+
     anonymousPurpose="free";
+
   }else{
+
     return;
   }
 
@@ -2267,7 +3636,11 @@ function beginAnonymousContribution(){
 // BEGIN INDEPENDENT PROMPT RESPONSE
 
 function beginIndependentResponse(){
-  if(worldwidePage!=="response"||!window.shareConnected){
+
+  if(
+    worldwidePage!=="response"||
+    !window.shareConnected
+  ){
     return;
   }
 
@@ -2286,14 +3659,20 @@ function beginIndependentResponse(){
 // ANONYMOUS DRAWING SCREEN
 
 function drawAnonymousDrawing(){
-  const responding=anonymousPurpose==="prompt-response";
-  const freeDrawing=anonymousPurpose==="free";
+
+  const responding=
+    anonymousPurpose==="prompt-response";
+
+  const freeDrawing=
+    anonymousPurpose==="free";
 
   drawAnonymousHeader("Anonymous");
   drawCircleBackground();
 
   if(worldwideBase&&Array.isArray(worldwideBase.strokes)){
+
     for(const strokeData of worldwideBase.strokes){
+
       drawStroke(strokeData);
     }
   }
@@ -2301,14 +3680,17 @@ function drawAnonymousDrawing(){
   drawLocalArtwork();
 
   if(eraserMode){
+
     drawEraserCursor();
   }
 
   if(responding){
+
     drawPromptAboveArtwork(worldwidePrompt);
   }
 
   if(freeDrawing&&localStrokes.length===0&&!currentStroke){
+
     noStroke();
     fill(MUTED);
     textAlign(CENTER,CENTER);
@@ -2336,18 +3718,22 @@ function drawAnonymousDrawing(){
   let instruction="Add your own marks to the artwork.";
 
   if(responding){
+
     instruction="Draw your own interpretation.";
   }
 
   if(freeDrawing){
+
     instruction="Draw anything you'd like.";
   }
 
   if(eraserMode){
+
     instruction="Erase your own unsaved marks.";
   }
 
   if(worldwideMessage){
+
     instruction=worldwideMessage;
   }
 
@@ -2357,22 +3743,29 @@ function drawAnonymousDrawing(){
 // ANONYMOUS SAVE
 
 function worldwideFinish(){
+
   if(!window.shareConnected){
+
     worldwideMessage="Reconnect before finishing.";
+
     return;
   }
 
   const state=getWorldwideState();
 
   if(!state){
+
     worldwideMessage="Collection unavailable.";
+
     return;
   }
 
   mouseReleased();
 
   if(!localStrokes.length){
+
     worldwideMessage="Add something before finishing.";
+
     return;
   }
 
@@ -2384,8 +3777,11 @@ function worldwideFinish(){
   let savedArtworkId=null;
 
   if(purpose==="contribution"){
+
     if(worldwideVisited.has(worldwideSelected)){
+
       worldwideMessage="You have already contributed.";
+
       return;
     }
 
@@ -2394,14 +3790,18 @@ function worldwideFinish(){
     );
 
     if(index===-1){
+
       worldwideMessage="Artwork unavailable.";
+
       return;
     }
 
     const artwork=collection[index];
 
     if(isPromptResponse(artwork)){
+
       worldwideMessage="Create your own interpretation instead.";
+
       return;
     }
 
@@ -2411,7 +3811,12 @@ function worldwideFinish(){
       cloneData(artwork.versions):
       [];
 
-    if(!history.some(version=>Number(version.version)===previousVersion)){
+    if(
+      !history.some(
+        version=>Number(version.version)===previousVersion
+      )
+    ){
+
       history.push({
         id:worldwideId(),
         version:previousVersion,
@@ -2658,7 +4063,9 @@ function drawAnonymousThankYou(){
 function drawAnonymous(){
 
   if(worldwidePage==="loading"){
+
     drawAnonymousLoading();
+
     return;
   }
 
@@ -2681,7 +4088,9 @@ function drawAnonymous(){
   }
 
   if(worldwidePage==="discover"){
+
     drawAnonymousDiscovery();
+
     return;
   }
 
@@ -2691,17 +4100,23 @@ function drawAnonymous(){
     worldwidePage==="response"||
     worldwidePage==="free"
   ){
+
     drawAnonymousReveal();
+
     return;
   }
 
   if(worldwidePage==="draw"){
+
     drawAnonymousDrawing();
+
     return;
   }
 
   if(worldwidePage==="thanks"){
+
     drawAnonymousThankYou();
+
     return;
   }
 
@@ -2737,8 +4152,11 @@ function cancelAnonymousDrawing(){
   if(returnPage==="view"||returnPage==="response"){
 
     if(previousArtwork){
+
       worldwideOpenArtwork(previousArtwork);
+
     }else{
+
       anonymousDiscover();
     }
 
@@ -2746,12 +4164,16 @@ function cancelAnonymousDrawing(){
   }
 
   if(returnPage==="free"){
+
     worldwideOpenFreeBubble();
+
     return;
   }
 
   if(returnPage==="prompt"){
+
     worldwideOpenPrompt(worldwidePrompt);
+
     return;
   }
 
@@ -2773,22 +4195,26 @@ function anonymousPress(x,y){
     }
 
     resetAnonymousDrawing();
+
     returnToModes();
 
     return;
   }
 
   if(!window.shareConnected){
+
     return;
   }
 
   if(worldwidePage==="discover"){
 
     if(anonymousPop){
+
       return;
     }
 
     if(y<150||y>height-35){
+
       return;
     }
 
@@ -2801,6 +4227,7 @@ function anonymousPress(x,y){
         bubble.size/2+5
       ){
         beginAnonymousPop(bubble);
+
         return;
       }
     }
@@ -2815,12 +4242,16 @@ function anonymousPress(x,y){
   ){
 
     if(insideButton(x,y,anonymousPrimaryButton)){
+
       beginAnonymousContribution();
+
       return;
     }
 
     if(insideButton(x,y,anonymousSecondaryButton)){
+
       anonymousDiscover();
+
       return;
     }
 
@@ -2832,6 +4263,7 @@ function anonymousPress(x,y){
     if(window.sensorsEnabled){
 
       if(insideButton(x,y,anonymousPrimaryButton)){
+
         anonymousDiscover();
       }
 
@@ -2839,12 +4271,16 @@ function anonymousPress(x,y){
     }
 
     if(insideButton(x,y,anonymousPrimaryButton)){
+
       beginIndependentResponse();
+
       return;
     }
 
     if(insideButton(x,y,anonymousSecondaryButton)){
+
       anonymousDiscover();
+
       return;
     }
 
@@ -2854,23 +4290,30 @@ function anonymousPress(x,y){
   if(worldwidePage==="draw"){
 
     if(handleToolControlPress(x,y)){
+
       return;
     }
 
     if(insideButton(x,y,rightButton)){
+
       worldwideFinish();
+
       return;
     }
 
     if(insideButton(x,y,leftButton)){
+
       cancelAnonymousDrawing();
+
       return;
     }
 
     if(insideDrawingCircle(x,y)){
 
       if(eraserMode){
+
         eraseLocalStrokesAt(x,y);
+
         return;
       }
 
@@ -2891,7 +4334,9 @@ function anonymousPress(x,y){
   if(worldwidePage==="thanks"){
 
     if(insideButton(x,y,anonymousPrimaryButton)){
+
       anonymousDiscover();
+
       return;
     }
   }
@@ -2901,29 +4346,70 @@ function anonymousPress(x,y){
 
 function collectivePress(x,y){
 
+  // Verify ownership before accepting input.
+
+  const wasDrawing=drawingMode;
+  const wasClaiming=!!collectiveClaimId&&!drawingMode;
+
+  updateCollectiveDrawingLock();
+
+  // Do not interpret an old FINISH press as PASS
+  // if the participant has just lost their lock.
+
+  if(wasDrawing&&!drawingMode){
+
+    return;
+  }
+
+  if(wasClaiming&&drawingMode){
+
+    return;
+  }
+
   if(activeVersionPreview){
 
     if(!window.sensorsEnabled){
+
       popVersionPreview();
     }
 
     return;
   }
 
+  // Pause drawing input while disconnected.
+
+  if(
+    drawingMode&&
+    (
+      !window.shareConnected||
+      !ownsCollectiveDrawingLock()
+    )
+  ){
+    return;
+  }
+
+  // Local brush settings remain available while waiting.
+
   if(handleToolControlPress(x,y)){
+
     return;
   }
 
   if(!drawingMode&&insideButton(x,y,modeButton)){
+
     returnToModes();
+
     return;
   }
 
   if(!window.shareConnected){
+
     return;
   }
 
   if(!drawingMode){
+
+    // Check existing artwork version bubbles first.
 
     for(let i=versionBubbles.length-1;i>=0;i--){
 
@@ -2934,15 +4420,19 @@ function collectivePress(x,y){
         b.size/2+12
       ){
         openVersionPreview(b);
+
         return;
       }
     }
+
+    // Ordinary waiting bubbles remain interactive.
 
     for(let i=waitingBubbles.length-1;i>=0;i--){
 
       const b=waitingBubbles[i];
 
       if(b.popping){
+
         continue;
       }
 
@@ -2951,35 +4441,62 @@ function collectivePress(x,y){
         b.size/2+12
       ){
         popWaitingBubble(b);
+
         return;
       }
     }
   }
 
+  // MY TURN requires an available drawing lock.
+
   if(insideButton(x,y,leftButton)){
 
-    if(!drawingMode){
+    if(
+      !drawingMode&&
+      !collectiveClaimId&&
+      !getCollectiveDrawingLock()
+    ){
       startTurn();
     }
 
     return;
   }
 
+  // FINISH is restricted to the drawing lock owner.
+  // PASS is unavailable while another person is drawing.
+
   if(insideButton(x,y,rightButton)){
 
     if(drawingMode){
-      finishTurn();
-    }else{
+
+      if(ownsCollectiveDrawingLock()){
+
+        finishTurn();
+      }
+
+    }else if(
+      !collectiveClaimId&&
+      !getCollectiveDrawingLock()
+    ){
+
       passTurn();
     }
 
     return;
   }
 
-  if(drawingMode&&insideDrawingCircle(x,y)){
+  // Only the confirmed lock owner may begin new strokes.
+
+  if(
+    drawingMode&&
+    ownsCollectiveDrawingLock()&&
+    insideDrawingCircle(x,y)
+  ){
 
     if(eraserMode){
+
       eraseLocalStrokesAt(x,y);
+
       return;
     }
 
@@ -3035,6 +4552,21 @@ function mouseDragged(){
     !drawingMode||
     activeVersionPreview
   ){
+
+    return;
+  }
+
+  // Prevent continued drawing if the Collective lock
+  // is no longer valid.
+
+  if(
+    activeMode==="group"&&
+    (
+      !window.shareConnected||
+      !ownsCollectiveDrawingLock()
+    )
+  ){
+
     return;
   }
 
@@ -3042,10 +4574,12 @@ function mouseDragged(){
     activeMode==="worldwide"&&
     worldwidePage!=="draw"
   ){
+
     return;
   }
 
   if(!insideDrawingCircle(mouseX,mouseY)){
+
     return;
   }
 
@@ -3073,6 +4607,7 @@ function mouseReleased(){
   if(currentStroke){
 
     if(currentStroke.points.length>0){
+
       localStrokes.push(currentStroke);
     }
 
@@ -3109,6 +4644,7 @@ function insideButton(x,y,button){
 function addDrawingPoint(x,y){
 
   if(!currentStroke||!canvasArea){
+
     return;
   }
 
@@ -3144,6 +4680,7 @@ function windowResized(){
   updateLayout();
 
   if(activeMode==="group"){
+
     createWaitingBubbles();
   }
 
@@ -3153,5 +4690,5 @@ function windowResized(){
 }
 
 // ==================================================
-// END OF BUBBLE POP BUILD 1.2
+// END OF BUBBLE POP BUILD 1.3
 // ==================================================
