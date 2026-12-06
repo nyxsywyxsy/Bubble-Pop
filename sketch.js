@@ -1,20 +1,22 @@
 
 /*
   BUBBLE POP
-  BUILD 1.3 — COLLECTIVE DRAWING LOCK
+  BUILD 1.4 — FIRST-TIME TILT INSTRUCTIONS
 
   A temporary creative ecosystem.
 
-  Changes from Build 1.2:
-  - Shared Collective drawing lock.
-  - Drawing-in-progress notification.
-  - MY TURN and PASS disabled while another person draws.
-  - Automatic lock release and expiry recovery.
+  Changes from Build 1.3:
+  - First-time brush-size instructional pop-up.
+  - GOT IT confirmation button.
+  - Visual explanation of tilt direction.
+  - Local tutorial state shared between both modes.
+  - Input blocked behind the tutorial.
+  - Existing tilt and manual slider controls preserved.
+  - Collective drawing lock preserved.
   - Local brush colours and sizes preserved.
-  - Existing zoom behaviour preserved.
-  - Anonymous interactions unchanged.
+  - Existing zoom and shake behaviour preserved.
 
-  Development Step 3.
+  Development Step 4.
 */
 
 // SHARE CONNECTION
@@ -52,7 +54,6 @@ const PAPER="#101010";
 const WHITE="#FFFFFF";
 const MUTED="#B5B5B5";
 const BORDER="#555555";
-
 const WAITING_BUBBLE_COUNT=24;
 
 const DRAWING_PALETTE=[
@@ -84,14 +85,9 @@ const VERSION_SHAKE_THRESHOLD=40;
 
 // COLLECTIVE DRAWING LOCK
 
-// The expiry is for abandoned connections,
-// not a limit on how long someone can draw.
-
 const COLLECTIVE_LOCK_MS=30000;
 const COLLECTIVE_LOCK_REFRESH_MS=5000;
 const COLLECTIVE_LOCK_CONFIRM_MS=600;
-
-// Each drawing attempt receives a unique identifier.
 
 let collectiveClaimId=null;
 let collectiveClaimAt=0;
@@ -146,15 +142,21 @@ let waitingBubbles=[];
 let bubblePopAnimations=[];
 let sharedStructureReady=false;
 
+// INITIAL MODE SELECTION
+
 let initialModeConfirmed=false;
 let pendingModeSelection=null;
 let pendingModeTime=0;
 let modeInputBlockedUntil=0;
 
+// COLLECTIVE VERSION PREVIEW STATE
+
 let versionBubbles=[];
 let seenVersionIds=new Set();
 let activeVersionPreview=null;
 let lastVersionShake=-10000;
+
+// DRAWING TOOL STATE
 
 let paletteButtons=[];
 let brushSizeButton=null;
@@ -166,6 +168,16 @@ let brushAdjustmentActive=false;
 let brushPermissionPending=false;
 let tiltBaseline=0;
 
+// FIRST-TIME TILT TUTORIAL
+// These settings are local to this phone.
+// The tutorial is shared between the two modes,
+// but is never synchronized with other participants.
+
+let tiltTutorialSeen=false;
+let tiltTutorialOpen=false;
+let tiltTutorialButton=null;
+let tiltTutorialInputBlockedUntil=0;
+
 // ANONYMOUS STATE
 
 let worldwidePage="loading";
@@ -176,8 +188,6 @@ let worldwideMessage="";
 let worldwideVisited=new Set();
 let worldwideSeedPending=null;
 let worldwideSeedsLoaded=false;
-
-// Local Anonymous brush settings.
 
 let worldwideLocalColor=WHITE;
 let worldwideLocalSize=4;
@@ -214,6 +224,7 @@ function setup(){
   lockGestures();
   enableGyroTap("Tap to enable motion sensors");
   setShakeThreshold(VERSION_SHAKE_THRESHOLD);
+
   shareSetup({
     host:SHARE_HOST,
     room:SHARE_ROOM,
@@ -222,10 +233,14 @@ function setup(){
     me:{role:"participant"},
     keep:true
   });
+
   showDesktopQr();
   updateLayout();
   createWaitingBubbles();
-  console.log("Bubble Pop Build 1.3 — Collective Drawing Lock");
+
+  console.log(
+    "Bubble Pop Build 1.4 — First-Time Tilt Instructions"
+  );
 }
 
 function shareReady(){
@@ -234,16 +249,23 @@ function shareReady(){
 }
 
 function connectToShare(){
-  if(!window.shareConnected){shareConnect();}
+  if(!window.shareConnected){
+    shareConnect();
+  }
 }
 
 // SHARED STATE MIGRATION
 
 function ensureSharedStructure(){
   const room=window.shared;
-  if(!room||typeof room!=="object"){return false;}
 
-  const legacyStrokes=Array.isArray(room.strokes)?room.strokes:[];
+  if(!room||typeof room!=="object"){
+    return false;
+  }
+
+  const legacyStrokes=
+    Array.isArray(room.strokes)?room.strokes:[];
+
   const legacyVersion=Number(room.version)||0;
   const legacyTurnCount=Number(room.turnCount)||0;
   const legacyLastAction=room.lastAction||"created";
@@ -253,7 +275,9 @@ function ensureSharedStructure(){
     legacyVersion>0||
     legacyTurnCount>0;
 
-  if(!room.group||typeof room.group!=="object"){room.group={};}
+  if(!room.group||typeof room.group!=="object"){
+    room.group={};
+  }
 
   const group=room.group;
 
@@ -277,9 +301,6 @@ function ensureSharedStructure(){
   if(typeof group.bubblePopCount!=="number"){group.bubblePopCount=0;}
   if(typeof group.sessionActive!=="boolean"){group.sessionActive=true;}
 
-  // Initialize the lock only if it does not exist.
-  // Never overwrite another participant's active lock.
-
   if(group.drawingLock===undefined){
     group.drawingLock=null;
   }
@@ -289,7 +310,9 @@ function ensureSharedStructure(){
     group.zoomSetupVersion=ZOOM_SETUP_VERSION;
   }
 
-  if(typeof group.zoomLevel!=="number"){group.zoomLevel=MAX_ZOOM;}
+  if(typeof group.zoomLevel!=="number"){
+    group.zoomLevel=MAX_ZOOM;
+  }
 
   group.zoomLevel=constrain(
     group.zoomLevel,
@@ -303,9 +326,17 @@ function ensureSharedStructure(){
 
   const worldwide=room.worldwide;
 
-  if(!Array.isArray(worldwide.artworks)){worldwide.artworks=[];}
-  if(!Array.isArray(worldwide.prompts)){worldwide.prompts=[];}
-  if(typeof worldwide.bubblePopCount!=="number"){worldwide.bubblePopCount=0;}
+  if(!Array.isArray(worldwide.artworks)){
+    worldwide.artworks=[];
+  }
+
+  if(!Array.isArray(worldwide.prompts)){
+    worldwide.prompts=[];
+  }
+
+  if(typeof worldwide.bubblePopCount!=="number"){
+    worldwide.bubblePopCount=0;
+  }
 
   if(worldwide.zoomSetupVersion!==ZOOM_SETUP_VERSION){
     worldwide.zoomLevel=MAX_ZOOM;
@@ -353,7 +384,10 @@ const collectiveTools={
 };
 
 function getActiveToolSettings(){
-  if(activeMode==="worldwide"){return worldwideTools;}
+  if(activeMode==="worldwide"){
+    return worldwideTools;
+  }
+
   return collectiveTools;
 }
 
@@ -391,7 +425,9 @@ function draw(){
     ensureSharedStructure();
   }
 
-  updateBrushSizeFromTilt();
+  if(!tiltTutorialOpen){
+    updateBrushSizeFromTilt();
+  }
 
   if(activeMode==="menu"){
     drawModeSelection();
@@ -402,12 +438,18 @@ function draw(){
 
   if(activeMode==="worldwide"){
     drawAnonymous();
+
+    if(tiltTutorialOpen){
+      drawTiltTutorial();
+    }
+
     return;
   }
 
   if(activeMode==="group"){
 
-    // Maintain and verify the Collective drawing lock.
+    // The drawing lock continues updating even
+    // when the tutorial is open.
 
     updateCollectiveDrawingLock();
 
@@ -417,7 +459,7 @@ function draw(){
     drawSharedArtwork();
     drawLocalArtwork();
 
-    if(drawingMode&&eraserMode){
+    if(drawingMode&&eraserMode&&!tiltTutorialOpen){
       drawEraserCursor();
     }
 
@@ -430,10 +472,16 @@ function draw(){
     }
 
     drawCollectiveDrawingNotice();
-
     drawSharedToolControls();
     drawFooter();
     drawVersionPreview();
+
+    // Draw the tutorial last so it appears
+    // above the entire existing interface.
+
+    if(tiltTutorialOpen){
+      drawTiltTutorial();
+    }
   }
 }
 
@@ -484,6 +532,7 @@ function drawModeSelection(){
   );
 
   if(!initialModeConfirmed&&pendingModeSelection){
+
     const selectedButton=
       pendingModeSelection==="group"?
         groupMenuButton:
@@ -513,6 +562,7 @@ function drawModeSelection(){
   let instruction="Every session creates something different.";
 
   if(!initialModeConfirmed){
+
     if(pendingModeSelection){
       instruction="Tap again to enter "+
         (pendingModeSelection==="group"?"Collective":"Anonymous");
@@ -554,7 +604,9 @@ function drawMenuCard(button,heading,description){
 }
 
 function handleModeSelection(x,y){
-  if(millis()<modeInputBlockedUntil){return;}
+  if(millis()<modeInputBlockedUntil){
+    return;
+  }
 
   let selectedMode=null;
 
@@ -580,7 +632,9 @@ function handleModeSelection(x,y){
       return;
     }
 
-    if(elapsed<180){return;}
+    if(elapsed<180){
+      return;
+    }
 
     initialModeConfirmed=true;
     pendingModeSelection=null;
@@ -605,6 +659,9 @@ function enterCollective(){
   brushPermissionPending=false;
   activeVersionPreview=null;
   bubblePopAnimations=[];
+
+  closeTiltTutorial();
+
   updateLayout();
   createWaitingBubbles();
 }
@@ -622,12 +679,13 @@ function enterAnonymous(){
   anonymousLastLoadAttempt=-10000;
   anonymousPurpose="contribution";
   bubblePopAnimations=[];
+
+  closeTiltTutorial();
+
   updateLayout();
 }
 
 function returnToModes(){
-
-  // Release any Collective claim before leaving the mode.
 
   if(activeMode==="group"){
     releaseCollectiveDrawingLock();
@@ -641,6 +699,9 @@ function returnToModes(){
   brushPermissionPending=false;
   activeVersionPreview=null;
   anonymousPop=null;
+
+  closeTiltTutorial();
+
   activeMode="menu";
 }
 
@@ -698,78 +759,63 @@ function updateLayout(){
 
 function drawSmallTextButton(button,label){
   if(!button)return;
-
   push();
   rectMode(CORNER);
   stroke(BORDER);
   strokeWeight(1);
   fill(PAPER);
   rect(button.x,button.y,button.w,button.h,8);
-
   noStroke();
   fill(WHITE);
   textAlign(CENTER,CENTER);
   textSize(11);
   text(label,button.x+button.w/2,button.y+button.h/2);
-
   pop();
 }
 
 function drawButton(button,label){
   if(!button)return;
-
   push();
   rectMode(CORNER);
   noStroke();
-
   fill(window.shareConnected?WHITE:"#555555");
   rect(button.x,button.y,button.w,button.h,8);
-
   fill(window.shareConnected?BACKGROUND:WHITE);
   textAlign(CENTER,CENTER);
   textSize(13);
   text(label,button.x+button.w/2,button.y+button.h/2);
-
   pop();
 }
 
 function drawSecondaryButton(button,label){
   if(!button)return;
-
   push();
   rectMode(CORNER);
   stroke(BORDER);
   strokeWeight(1);
   fill(PAPER);
   rect(button.x,button.y,button.w,button.h,8);
-
   noStroke();
   fill(WHITE);
   textAlign(CENTER,CENTER);
   textSize(12);
   text(label,button.x+button.w/2,button.y+button.h/2);
-
   pop();
 }
 
-// Disabled buttons are only used by the Collective lock.
-
 function drawDisabledCollectiveButton(button,label){
   if(!button)return;
-
   push();
   rectMode(CORNER);
   stroke("#333333");
   strokeWeight(1);
   fill("#181818");
   rect(button.x,button.y,button.w,button.h,8);
-
   noStroke();
   fill("#777777");
   textAlign(CENTER,CENTER);
   textSize(13);
   text(label,button.x+button.w/2,button.y+button.h/2);
-
   pop();
 }
 
@@ -810,16 +856,13 @@ function drawHeader(){
 
 function drawCircleBackground(){
   push();
-
   noStroke();
   fill(PAPER);
   circle(canvasArea.x,canvasArea.y,canvasArea.diameter);
-
   noFill();
   stroke(BORDER);
   strokeWeight(1.2);
   circle(canvasArea.x,canvasArea.y,canvasArea.diameter);
-
   pop();
 }
 
@@ -942,7 +985,6 @@ function drawSharedToolControls(){
   }
 
   push();
-
   rectMode(CORNER);
   stroke(brushAdjustmentActive?"#FFE66D":BORDER);
   strokeWeight(brushAdjustmentActive?2:1);
@@ -1039,7 +1081,6 @@ function drawSharedToolControls(){
 
 function drawEraserButton(){
   push();
-
   rectMode(CORNER);
   stroke(eraserMode?"#FFE66D":BORDER);
   strokeWeight(eraserMode?2:1);
@@ -1069,35 +1110,320 @@ function drawEraserButton(){
 
 function drawZoomButton(button,label,enabled){
   push();
-
   rectMode(CORNER);
   stroke(enabled?BORDER:"#333333");
   strokeWeight(1);
   fill(enabled?PAPER:"#080808");
   rect(button.x,button.y,button.w,button.h,7);
-
   noStroke();
   fill(enabled?WHITE:"#555555");
   textAlign(CENTER,CENTER);
   textSize(20);
+  text(label,button.x+button.w/2,button.y+button.h/2-1);
+  pop();
+}
+
+// FIRST-TIME TILT TUTORIAL
+
+function openTiltTutorial(){
+
+  // Finish any current stroke before opening
+  // the instructional overlay.
+
+  mouseReleased();
+
+  brushAdjustmentActive=false;
+  brushPermissionPending=false;
+
+  tiltTutorialOpen=true;
+  tiltTutorialButton=null;
+
+  // Prevent the opening tap from also
+  // activating the confirmation button.
+
+  tiltTutorialInputBlockedUntil=millis()+180;
+}
+
+function closeTiltTutorial(){
+
+  // Closing the tutorial must not reset
+  // whether the participant has already seen it.
+
+  tiltTutorialOpen=false;
+  tiltTutorialButton=null;
+}
+
+function drawTiltTutorialPhone(x,y,angle,brushDiameter,phoneScale){
+
+  push();
+
+  translate(x,y);
+  scale(phoneScale);
+  rotate(angle);
+
+  rectMode(CENTER);
+
+  stroke(WHITE);
+  strokeWeight(1.5);
+  fill(PAPER);
+  rect(0,0,40,76,8);
+
+  noStroke();
+  fill("#202020");
+  rect(0,0,30,57,4);
+
+  fill("#666666");
+  rect(0,-33,9,2,1);
+
+  fill("#B69BFF");
+  circle(0,0,brushDiameter);
+
+  fill("#555555");
+  rect(0,33,10,2,1);
+
+  pop();
+}
+
+function drawTiltTutorial(){
+
+  if(!tiltTutorialOpen){
+    return;
+  }
+
+  push();
+
+  rectMode(CORNER);
+
+  // Dim the existing experience without
+  // replacing or resetting any artwork.
+
+  noStroke();
+  fill(0,210);
+  rect(0,0,width,height);
+
+  // Scale the tutorial to fit smaller screens.
+
+  const panelScale=min(
+    1,
+    (width-24)/320,
+    (height-24)/350
+  );
+
+  const panelWidth=320*panelScale;
+  const panelHeight=350*panelScale;
+
+  const panelX=(width-panelWidth)/2;
+  const panelY=(height-panelHeight)/2;
+
+  stroke(BORDER);
+  strokeWeight(1);
+  fill(PAPER);
+
+  rect(
+    panelX,
+    panelY,
+    panelWidth,
+    panelHeight,
+    14*panelScale
+  );
+
+  // Heading
+
+  noStroke();
+  fill(WHITE);
+  textAlign(CENTER,CENTER);
+  textSize(19*panelScale);
 
   text(
-    label,
-    button.x+button.w/2,
-    button.y+button.h/2-1
+    "change your brush size",
+    width/2,
+    panelY+31*panelScale
+  );
+
+  // Three illustrations showing smaller,
+  // medium and larger brush sizes.
+
+  const phoneY=panelY+99*panelScale;
+
+  drawTiltTutorialPhone(
+    panelX+64*panelScale,
+    phoneY,
+    -25,
+    5,
+    panelScale
+  );
+
+  drawTiltTutorialPhone(
+    panelX+160*panelScale,
+    phoneY,
+    0,
+    12,
+    panelScale
+  );
+
+  drawTiltTutorialPhone(
+    panelX+256*panelScale,
+    phoneY,
+    25,
+    23,
+    panelScale
+  );
+
+  noStroke();
+  fill(MUTED);
+  textAlign(CENTER,CENTER);
+  textSize(10*panelScale);
+
+  text(
+    "smaller",
+    panelX+64*panelScale,
+    panelY+151*panelScale
+  );
+
+  text(
+    "larger",
+    panelX+256*panelScale,
+    panelY+151*panelScale
+  );
+
+  // Main instructions
+
+  fill(WHITE);
+  textSize(13*panelScale);
+  textLeading(17*panelScale);
+
+  text(
+    "Tilt your phone left or right to change your brush size.",
+    panelX+20*panelScale,
+    panelY+167*panelScale,
+    panelWidth-40*panelScale,
+    43*panelScale
+  );
+
+  text(
+    "Tap the brush size button again when you're done.",
+    panelX+20*panelScale,
+    panelY+212*panelScale,
+    panelWidth-40*panelScale,
+    40*panelScale
+  );
+
+  fill(MUTED);
+  textSize(11*panelScale);
+  textLeading(14*panelScale);
+
+  text(
+    "You can also tap the size slider to adjust it manually.",
+    panelX+20*panelScale,
+    panelY+255*panelScale,
+    panelWidth-40*panelScale,
+    32*panelScale
+  );
+
+  // GOT IT button.
+  // This button works independently of
+  // the shared connection.
+
+  tiltTutorialButton={
+    x:panelX+20*panelScale,
+    y:panelY+299*panelScale,
+    w:panelWidth-40*panelScale,
+    h:35*panelScale
+  };
+
+  noStroke();
+  fill(WHITE);
+
+  rect(
+    tiltTutorialButton.x,
+    tiltTutorialButton.y,
+    tiltTutorialButton.w,
+    tiltTutorialButton.h,
+    8*panelScale
+  );
+
+  fill(BACKGROUND);
+  textSize(13*panelScale);
+
+  text(
+    "GOT IT",
+    tiltTutorialButton.x+tiltTutorialButton.w/2,
+    tiltTutorialButton.y+tiltTutorialButton.h/2
   );
 
   pop();
 }
 
+function handleTiltTutorialPress(x,y){
+
+  if(!tiltTutorialOpen){
+    return false;
+  }
+
+  if(millis()<tiltTutorialInputBlockedUntil){
+    return true;
+  }
+
+  if(insideButton(x,y,tiltTutorialButton)){
+
+    tiltTutorialSeen=true;
+
+    closeTiltTutorial();
+
+    // Prevent confirmation from also activating
+    // a drawing control underneath the pop-up.
+
+    tiltTutorialInputBlockedUntil=millis()+250;
+
+    // Use the existing motion permission
+    // and tilt activation behaviour.
+
+    activateBrushTiltAdjustment();
+  }
+
+  // All touches are consumed while the
+  // instructional pop-up is open.
+
+  return true;
+}
+
+// BRUSH SIZE ACTIVATION
+
+function activateBrushTiltAdjustment(){
+
+  if(window.sensorsEnabled){
+
+    brushPermissionPending=false;
+    brushAdjustmentActive=true;
+    tiltBaseline=rotationY;
+
+  }else{
+
+    brushAdjustmentActive=false;
+    brushPermissionPending=true;
+
+    enableGyroTap(
+      "Tap to enable tilt controls"
+    );
+  }
+}
+
 // DRAWING TOOL INPUT
 
 function handleToolControlPress(x,y){
+
+  if(tiltTutorialOpen){
+    return true;
+  }
+
   const settings=getActiveToolSettings();
 
   for(let i=0;i<paletteButtons.length;i++){
+
     if(insideButton(x,y,paletteButtons[i])){
+
       settings.brushColor=DRAWING_PALETTE[i].color;
+
       return true;
     }
   }
@@ -1105,16 +1431,23 @@ function handleToolControlPress(x,y){
   if(insideButton(x,y,brushSizeButton)){
 
     if(brushAdjustmentActive){
+
       brushAdjustmentActive=false;
       brushPermissionPending=false;
 
-    }else if(window.sensorsEnabled){
-      brushAdjustmentActive=true;
-      tiltBaseline=rotationY;
+    }else if(!tiltTutorialSeen){
+
+      // Show the tutorial before enabling
+      // the first tilt adjustment.
+
+      openTiltTutorial();
 
     }else{
-      brushPermissionPending=true;
-      enableGyroTap("Tap to enable tilt controls");
+
+      // Subsequent presses activate the
+      // original tilt interaction directly.
+
+      activateBrushTiltAdjustment();
     }
 
     return true;
@@ -1140,6 +1473,8 @@ function handleToolControlPress(x,y){
     );
 
     brushAdjustmentActive=false;
+    brushPermissionPending=false;
+
     return true;
   }
 
@@ -1151,22 +1486,26 @@ function handleToolControlPress(x,y){
   }
 
   if(insideButton(x,y,zoomOutButton)){
+
     if(drawingMode){
       settings.zoomLevel=max(
         MIN_ZOOM,
         (Number(settings.zoomLevel)||MAX_ZOOM)-ZOOM_STEP
       );
     }
+
     return true;
   }
 
   if(insideButton(x,y,zoomInButton)){
+
     if(drawingMode){
       settings.zoomLevel=min(
         MAX_ZOOM,
         (Number(settings.zoomLevel)||MAX_ZOOM)+ZOOM_STEP
       );
     }
+
     return true;
   }
 
@@ -1176,7 +1515,13 @@ function handleToolControlPress(x,y){
 // TILT CONTROL
 
 function updateBrushSizeFromTilt(){
-  if(!brushAdjustmentActive||!window.sensorsEnabled||!window.shareConnected){
+
+  if(
+    tiltTutorialOpen||
+    !brushAdjustmentActive||
+    !window.sensorsEnabled||
+    !window.shareConnected
+  ){
     return;
   }
 
@@ -1203,11 +1548,18 @@ function updateBrushSizeFromTilt(){
   }
 }
 
+// MOTION PERMISSION CALLBACK
+
 function userSetupComplete(){
+
   if(brushPermissionPending){
+
     brushPermissionPending=false;
-    brushAdjustmentActive=true;
-    tiltBaseline=rotationY;
+
+    if(window.sensorsEnabled&&!tiltTutorialOpen){
+      brushAdjustmentActive=true;
+      tiltBaseline=rotationY;
+    }
   }
 
   if(activeMode==="menu"){
@@ -1255,6 +1607,7 @@ function distanceToSegment(px,py,ax,ay,bx,by){
 }
 
 function strokeTouchesEraser(strokeData,x,y){
+
   if(!strokeData||!Array.isArray(strokeData.points)||!strokeData.points.length){
     return false;
   }
@@ -1281,11 +1634,13 @@ function strokeTouchesEraser(strokeData,x,y){
 }
 
 function eraseLocalStrokesAt(x,y){
+
   if(!drawingMode||!eraserMode){
     return;
   }
 
   for(let i=localStrokes.length-1;i>=0;i--){
+
     if(strokeTouchesEraser(localStrokes[i],x,y)){
       localStrokes.splice(i,1);
     }
@@ -1298,7 +1653,6 @@ function eraseLocalStrokesAt(x,y){
 
 function drawEraserCursor(){
   if(!insideDrawingCircle(mouseX,mouseY)){return;}
-
   noFill();
   stroke(255,230,109,210);
   strokeWeight(1.5);
@@ -1317,19 +1671,13 @@ function createWaitingBubbles(){
 
 function makeWaitingBubble(){
   const size=random(25,55);
-
   let x=width/2;
   let y=height/2;
   let found=false;
 
   for(let attempt=0;attempt<100;attempt++){
-
     x=random(18+size/2,width-18-size/2);
-
-    y=random(
-      110+size/2,
-      max(140+size/2,height-115-size/2)
-    );
+    y=random(110+size/2,max(140+size/2,height-115-size/2));
 
     if(!canvasArea||dist(x,y,canvasArea.x,canvasArea.y)>canvasArea.radius+size*0.55){
       found=true;
@@ -1364,12 +1712,7 @@ function updateWaitingBubbles(){
     b.y-=b.speed;
     b.x+=sin(frameCount*0.7+b.phase)*b.drift;
     b.rotation+=b.rotationSpeed;
-
-    b.x=constrain(
-      b.x,
-      b.size/2,
-      width-b.size/2
-    );
+    b.x=constrain(b.x,b.size/2,width-b.size/2);
 
     if(canvasArea&&dist(b.x,b.y,canvasArea.x,canvasArea.y)<canvasArea.radius+b.size*0.55){
       b.y-=b.speed+0.5;
@@ -1392,7 +1735,6 @@ function drawWaitingBubbles(){
 
 function drawWaitingBubble(b){
   push();
-
   translate(b.x,b.y);
   rotate(b.rotation);
 
@@ -1420,21 +1762,10 @@ function drawWaitingBubble(b){
 
   noStroke();
   fill(255,255,255,155);
-
-  ellipse(
-    -b.size*0.22,
-    -b.size*0.25,
-    b.size*0.22,
-    b.size*0.10
-  );
+  ellipse(-b.size*0.22,-b.size*0.25,b.size*0.22,b.size*0.10);
 
   fill(255,255,255,100);
-
-  circle(
-    b.size*0.24,
-    b.size*0.22,
-    b.size*0.07
-  );
+  circle(b.size*0.24,b.size*0.22,b.size*0.07);
 
   pop();
 }
@@ -1464,13 +1795,7 @@ function drawBubblePopAnimations(){
   for(let i=bubblePopAnimations.length-1;i>=0;i--){
 
     const animation=bubblePopAnimations[i];
-
-    const progress=constrain(
-      (millis()-animation.startTime)/400,
-      0,
-      1
-    );
-
+    const progress=constrain((millis()-animation.startTime)/400,0,1);
     const size=animation.size*(1+progress*0.8);
     const alpha=180*(1-progress);
 
@@ -1480,7 +1805,6 @@ function drawBubblePopAnimations(){
     circle(animation.x,animation.y,size);
 
     for(let j=0;j<5;j++){
-
       const angle=j*72;
       const distance=progress*animation.size*0.55;
 
@@ -1532,7 +1856,6 @@ function syncVersionBubbles(){
   const data=getSharedData();
 
   for(const snapshot of data.versions){
-
     const id=getVersionId(snapshot);
 
     if(!id||seenVersionIds.has(id)){
@@ -1573,7 +1896,6 @@ function updateVersionBubbles(){
     b.y-=b.speed;
     b.x+=sin(frameCount*0.6+b.phase)*b.drift;
     b.rotation+=b.rotationSpeed;
-
     b.x=constrain(b.x,b.size/2,width-b.size/2);
 
     if(b.y<-b.size){
@@ -1589,7 +1911,6 @@ function drawVersionBubbles(){
 }
 
 function drawRainbowRing(x,y,size,alpha,weight){
-
   noFill();
   strokeWeight(weight);
 
@@ -1610,7 +1931,6 @@ function drawRainbowRing(x,y,size,alpha,weight){
 }
 
 function drawVersionBubble(b){
-
   const drawingDiameter=b.size*0.66;
 
   const previewArea={
@@ -1629,30 +1949,18 @@ function drawVersionBubble(b){
 
   if(snapshot&&Array.isArray(snapshot.strokes)){
     for(const strokeData of snapshot.strokes){
-      drawStroke(
-        strokeData,
-        snapshot.zoomLevel||MAX_ZOOM,
-        previewArea
-      );
+      drawStroke(strokeData,snapshot.zoomLevel||MAX_ZOOM,previewArea);
     }
   }
 
   push();
-
   translate(b.x,b.y);
   rotate(b.rotation);
-
   drawRainbowRing(0,0,b.size,b.alpha,2.5);
 
   noStroke();
   fill(255,255,255,180);
-
-  ellipse(
-    -b.size*0.22,
-    -b.size*0.25,
-    b.size*0.22,
-    b.size*0.10
-  );
+  ellipse(-b.size*0.22,-b.size*0.25,b.size*0.22,b.size*0.10);
 
   pop();
 
@@ -1665,10 +1973,9 @@ function drawVersionBubble(b){
 // COLLECTIVE VERSION PREVIEW
 
 function openVersionPreview(bubble){
-  if(!bubble||activeVersionPreview){return;}
-
-  // Cancel a pending claim if a participant chooses
-  // to explore a version instead of beginning a turn.
+  if(!bubble||activeVersionPreview||tiltTutorialOpen){
+    return;
+  }
 
   if(collectiveClaimId&&!drawingMode){
     releaseCollectiveDrawingLock();
@@ -1781,14 +2088,8 @@ function drawVersionPreview(){
   const snapshot=preview.snapshot;
 
   if(snapshot&&Array.isArray(snapshot.strokes)){
-
     for(const strokeData of snapshot.strokes){
-
-      drawStroke(
-        strokeData,
-        snapshot.zoomLevel||MAX_ZOOM,
-        previewArea
-      );
+      drawStroke(strokeData,snapshot.zoomLevel||MAX_ZOOM,previewArea);
     }
   }
 
@@ -1835,11 +2136,7 @@ function drawCurvedVersionLabel(label,x,y,radius,alpha){
   noStroke();
 
   const totalWidth=textWidth(label);
-
-  const angleSpan=min(
-    125,
-    (totalWidth/radius)*57.2958
-  );
+  const angleSpan=min(125,(totalWidth/radius)*57.2958);
 
   let currentWidth=0;
 
@@ -1858,15 +2155,9 @@ function drawCurvedVersionLabel(label,x,y,radius,alpha){
     );
 
     push();
-
-    translate(
-      x+cos(angle)*radius,
-      y+sin(angle)*radius
-    );
-
+    translate(x+cos(angle)*radius,y+sin(angle)*radius);
     rotate(angle+90);
     text(character,0,0);
-
     pop();
 
     currentWidth+=characterWidth;
@@ -1876,11 +2167,9 @@ function drawCurvedVersionLabel(label,x,y,radius,alpha){
 }
 
 function createVersionPreviewDroplets(x,y,size){
-
   const droplets=[];
 
   for(let i=0;i<30;i++){
-
     const angle=random(360);
     const speed=random(1.5,5.5);
 
@@ -1900,7 +2189,6 @@ function createVersionPreviewDroplets(x,y,size){
 }
 
 function drawVersionPreviewPop(preview){
-
   const progress=constrain(
     (millis()-preview.popStartTime)/VERSION_PREVIEW_POP_TIME,
     0,
@@ -1935,7 +2223,6 @@ function drawVersionPreviewPop(preview){
     stroke(255,255,255,190*(1-splashProgress));
     strokeWeight(2.5);
     strokeCap(ROUND);
-
     line(x1,y1,x2,y2);
   }
 
@@ -1950,13 +2237,7 @@ function drawVersionPreviewPop(preview){
   for(let i=0;i<splashColours.length;i++){
 
     const angle=i*72+18;
-
-    const splashProgress=constrain(
-      progress-i*0.045,
-      0,
-      1
-    );
-
+    const splashProgress=constrain(progress-i*0.045,0,1);
     const splashEased=1-pow(1-splashProgress,2.5);
     const distance=baseSize*(0.12+splashEased*0.48);
     const length=baseSize*0.12;
@@ -1991,7 +2272,6 @@ function drawVersionPreviewPop(preview){
     d.alpha*=0.985;
 
     push();
-
     translate(d.x,d.y);
     rotate(atan2(d.vy,d.vx));
 
@@ -2000,13 +2280,7 @@ function drawVersionPreviewPop(preview){
     ellipse(0,0,d.size*2.8,d.size*1.7);
 
     fill(255,255,255,d.alpha*0.35*(1-progress));
-
-    ellipse(
-      -d.size*0.35,
-      -d.size*0.25,
-      d.size*0.55,
-      d.size*0.25
-    );
+    ellipse(-d.size*0.35,-d.size*0.25,d.size*0.55,d.size*0.25);
 
     pop();
   }
@@ -2042,6 +2316,14 @@ function popVersionPreview(){
 // SHAKE EVENT
 
 function deviceShaken(){
+
+  // Do not trigger background interactions
+  // while the tutorial is covering the interface.
+
+  if(tiltTutorialOpen){
+    return;
+  }
+
   if(activeMode==="group"&&activeVersionPreview){
     popVersionPreview();
     return;
@@ -2063,9 +2345,6 @@ function deviceShaken(){
 
 // COLLECTIVE DRAWING LOCK
 
-// Return the currently valid shared drawing lock.
-// Expired locks are treated as available.
-
 function getCollectiveDrawingLock(){
 
   const lock=getGroupState()?.drawingLock;
@@ -2075,16 +2354,11 @@ function getCollectiveDrawingLock(){
     null;
 }
 
-// Check whether this drawing attempt still owns the lock.
-
 function ownsCollectiveDrawingLock(){
 
   return !!collectiveClaimId&&
     getCollectiveDrawingLock()?.owner===collectiveClaimId;
 }
-
-// Release only this phone's own drawing lock.
-// Never release a lock belonging to another participant.
 
 function releaseCollectiveDrawingLock(){
 
@@ -2103,17 +2377,11 @@ function releaseCollectiveDrawingLock(){
   collectiveLastRenewal=0;
 }
 
-// Maintain the drawing lock while the participant
-// remains connected and in Collective Mode.
-
 function updateCollectiveDrawingLock(){
 
   if(!window.shareConnected||!collectiveClaimId){
     return;
   }
-
-  // Stop the local drawing interaction if ownership
-  // has been lost or the lock has expired.
 
   if(!ownsCollectiveDrawingLock()){
 
@@ -2123,21 +2391,19 @@ function updateCollectiveDrawingLock(){
 
       drawingMode=false;
       eraserMode=false;
-
       localStrokes=[];
       currentStroke=null;
 
       brushAdjustmentActive=false;
       brushPermissionPending=false;
+
+      closeTiltTutorial();
     }
 
     return;
   }
 
   const now=Date.now();
-
-  // Wait briefly for shared-state synchronization
-  // before enabling the drawing interface.
 
   if(
     !drawingMode&&
@@ -2148,9 +2414,6 @@ function updateCollectiveDrawingLock(){
     localStrokes=[];
     currentStroke=null;
   }
-
-  // Renew the lock periodically so drawing can continue
-  // for longer than the original 30-second expiry.
 
   if(
     now-collectiveLastRenewal>=
@@ -2286,10 +2549,8 @@ function drawFooter(){
 
 function startTurn(){
 
-  // Do not begin if another participant already holds
-  // the lock or this phone is currently claiming it.
-
   if(
+    tiltTutorialOpen||
     !window.shareConnected||
     drawingMode||
     collectiveClaimId||
@@ -2314,16 +2575,12 @@ function startTurn(){
     owner:collectiveClaimId,
     expiresAt:now+COLLECTIVE_LOCK_MS
   };
-
-  // Drawing is enabled by updateCollectiveDrawingLock()
-  // after the brief synchronization confirmation period.
 }
 
 function finishTurn(){
 
-  // Only the active lock owner can submit a drawing.
-
   if(
+    tiltTutorialOpen||
     !window.shareConnected||
     !drawingMode||
     !ownsCollectiveDrawingLock()
@@ -2370,27 +2627,22 @@ function finishTurn(){
 
   group.turnCount=data.turnCount+1;
 
-  // Release the lock after the existing artwork,
-  // version and turn updates have been made.
-
   releaseCollectiveDrawingLock();
 
   drawingMode=false;
   eraserMode=false;
-
   localStrokes=[];
   currentStroke=null;
-
   brushAdjustmentActive=false;
   brushPermissionPending=false;
+
+  closeTiltTutorial();
 }
 
 function passTurn(){
 
-  // Waiting participants cannot pass while another
-  // participant is drawing or claiming the turn.
-
   if(
+    tiltTutorialOpen||
     !window.shareConnected||
     drawingMode||
     collectiveClaimId||
@@ -2676,6 +2928,8 @@ function resetAnonymousDrawing(){
   worldwideSelected=null;
   worldwideBase=null;
   worldwideMessage="";
+
+  closeTiltTutorial();
 }
 
 function anonymousDiscover(){
@@ -2778,6 +3032,7 @@ function drawAnonymousHeader(subtitle){
   text(subtitle||"Anonymous",21,53);
 
   textSize(11);
+
   text(
     "Bubbles popped: "+(state?.bubblePopCount||0),
     21,
@@ -3061,7 +3316,6 @@ function buildAnonymousBubbles(){
 function updateAnonymousBubbles(){
 
   if(anonymousSignature()!==anonymousCollectionKey){
-
     updateAnonymousMediaQueue();
   }
 
@@ -3070,7 +3324,6 @@ function updateAnonymousBubbles(){
     const bubble=anonymousBubbles[i];
 
     if(anonymousPop&&anonymousPop.bubble===bubble){
-
       continue;
     }
 
@@ -3111,24 +3364,19 @@ function updateAnonymousBubbles(){
 function drawAnonymousMediaBubble(bubble){
 
   push();
-
   noStroke();
   fill(12,16,24,195);
   circle(bubble.x,bubble.y,bubble.size*0.94);
-
   pop();
 
   drawWaitingBubble(bubble);
 
   push();
-
   noStroke();
   fill(255,255,255,230);
   textAlign(CENTER,CENTER);
   textSize(bubble.size*0.38);
-
   text("?",bubble.x,bubble.y);
-
   pop();
 }
 
@@ -3137,7 +3385,6 @@ function drawAnonymousMediaBubble(bubble){
 function drawAnonymousDiscovery(){
 
   if(!anonymousBubbles.length){
-
     buildAnonymousBubbles();
   }
 
@@ -3151,7 +3398,6 @@ function drawAnonymousDiscovery(){
   for(const bubble of anonymousBubbles){
 
     if(anonymousPop&&anonymousPop.bubble===bubble){
-
       continue;
     }
 
@@ -3159,7 +3405,6 @@ function drawAnonymousDiscovery(){
   }
 
   drawAnonymousPop();
-
   drawingContext.restore();
 
   drawAnonymousHeader("Anonymous");
@@ -3679,7 +3924,7 @@ function drawAnonymousDrawing(){
 
   drawLocalArtwork();
 
-  if(eraserMode){
+  if(eraserMode&&!tiltTutorialOpen){
 
     drawEraserCursor();
   }
@@ -3743,6 +3988,10 @@ function drawAnonymousDrawing(){
 // ANONYMOUS SAVE
 
 function worldwideFinish(){
+
+  if(tiltTutorialOpen){
+    return;
+  }
 
   if(!window.shareConnected){
 
@@ -4127,6 +4376,10 @@ function drawAnonymous(){
 
 function cancelAnonymousDrawing(){
 
+  if(tiltTutorialOpen){
+    return;
+  }
+
   if(
     (localStrokes.length||currentStroke)&&
     !confirm("Discard your unsaved contribution?")
@@ -4148,6 +4401,8 @@ function cancelAnonymousDrawing(){
 
   worldwideBase=null;
   worldwideMessage="";
+
+  closeTiltTutorial();
 
   if(returnPage==="view"||returnPage==="response"){
 
@@ -4183,6 +4438,13 @@ function cancelAnonymousDrawing(){
 // ANONYMOUS INPUT
 
 function anonymousPress(x,y){
+
+  if(tiltTutorialOpen){
+
+    handleTiltTutorialPress(x,y);
+
+    return;
+  }
 
   if(insideButton(x,y,worldwideBackButton)){
 
@@ -4346,15 +4608,17 @@ function anonymousPress(x,y){
 
 function collectivePress(x,y){
 
-  // Verify ownership before accepting input.
+  if(tiltTutorialOpen){
+
+    handleTiltTutorialPress(x,y);
+
+    return;
+  }
 
   const wasDrawing=drawingMode;
   const wasClaiming=!!collectiveClaimId&&!drawingMode;
 
   updateCollectiveDrawingLock();
-
-  // Do not interpret an old FINISH press as PASS
-  // if the participant has just lost their lock.
 
   if(wasDrawing&&!drawingMode){
 
@@ -4376,8 +4640,6 @@ function collectivePress(x,y){
     return;
   }
 
-  // Pause drawing input while disconnected.
-
   if(
     drawingMode&&
     (
@@ -4388,7 +4650,8 @@ function collectivePress(x,y){
     return;
   }
 
-  // Local brush settings remain available while waiting.
+  // Local tools remain available
+  // even when another participant is drawing.
 
   if(handleToolControlPress(x,y)){
 
@@ -4409,8 +4672,6 @@ function collectivePress(x,y){
 
   if(!drawingMode){
 
-    // Check existing artwork version bubbles first.
-
     for(let i=versionBubbles.length-1;i>=0;i--){
 
       const b=versionBubbles[i];
@@ -4424,8 +4685,6 @@ function collectivePress(x,y){
         return;
       }
     }
-
-    // Ordinary waiting bubbles remain interactive.
 
     for(let i=waitingBubbles.length-1;i>=0;i--){
 
@@ -4447,8 +4706,6 @@ function collectivePress(x,y){
     }
   }
 
-  // MY TURN requires an available drawing lock.
-
   if(insideButton(x,y,leftButton)){
 
     if(
@@ -4461,9 +4718,6 @@ function collectivePress(x,y){
 
     return;
   }
-
-  // FINISH is restricted to the drawing lock owner.
-  // PASS is unavailable while another person is drawing.
 
   if(insideButton(x,y,rightButton)){
 
@@ -4484,8 +4738,6 @@ function collectivePress(x,y){
 
     return;
   }
-
-  // Only the confirmed lock owner may begin new strokes.
 
   if(
     drawingMode&&
@@ -4515,6 +4767,24 @@ function collectivePress(x,y){
 // GENERAL POINTER INPUT
 
 function mousePressed(){
+
+  // The tutorial receives input before any
+  // drawing, navigation or turn interaction.
+
+  if(tiltTutorialOpen){
+
+    handleTiltTutorialPress(mouseX,mouseY);
+
+    return;
+  }
+
+  // Prevent the GOT IT tap from passing
+  // through into the underlying experience.
+
+  if(millis()<tiltTutorialInputBlockedUntil){
+
+    return;
+  }
 
   if(activeMode==="menu"){
 
@@ -4547,6 +4817,16 @@ function mousePressed(){
 
 function mouseDragged(){
 
+  // Prevent drawing and erasing while the
+  // tutorial is displayed or being dismissed.
+
+  if(
+    tiltTutorialOpen||
+    millis()<tiltTutorialInputBlockedUntil
+  ){
+    return;
+  }
+
   if(
     (activeMode!=="group"&&activeMode!=="worldwide")||
     !drawingMode||
@@ -4555,9 +4835,6 @@ function mouseDragged(){
 
     return;
   }
-
-  // Prevent continued drawing if the Collective lock
-  // is no longer valid.
 
   if(
     activeMode==="group"&&
@@ -4643,7 +4920,11 @@ function insideButton(x,y,button){
 
 function addDrawingPoint(x,y){
 
-  if(!currentStroke||!canvasArea){
+  if(
+    tiltTutorialOpen||
+    !currentStroke||
+    !canvasArea
+  ){
 
     return;
   }
@@ -4687,8 +4968,13 @@ function windowResized(){
   anonymousCollectionKey="";
   anonymousBubbles=[];
   anonymousPop=null;
+
+  // The tutorial's position is recalculated
+  // on the next frame if it remains open.
+
+  tiltTutorialButton=null;
 }
 
 // ==================================================
-// END OF BUBBLE POP BUILD 1.3
+// END OF BUBBLE POP BUILD 1.4
 // ==================================================
