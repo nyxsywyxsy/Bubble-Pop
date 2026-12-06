@@ -1,25 +1,21 @@
-
 /*
   BUBBLE POP
-  BUILD 1.4 — FIRST-TIME TILT INSTRUCTIONS
-
+  BUILD 1.5 — AUTOMATED COLLECTIVE TURNS
   A temporary creative ecosystem.
 
-  Changes from Build 1.3:
-  - First-time brush-size instructional pop-up.
-  - GOT IT confirmation button.
-  - Visual explanation of tilt direction.
-  - Local tutorial state shared between both modes.
-  - Input blocked behind the tutorial.
-  - Existing tilt and manual slider controls preserved.
-  - Collective drawing lock preserved.
-  - Local brush colours and sizes preserved.
-  - Existing zoom and shake behaviour preserved.
+  Changes from Build 1.4:
+  - Collective participant tracking and counter.
+  - Volunteer starting player and automated numbering.
+  - Host-coordinated turn queue.
+  - Personal turn notification and 30-second countdown.
+  - Automatic passing and four-second transition notices.
+  - Late arrivals and disconnection recovery.
+  - Local brushes, shared zoom and tilt tutorial preserved.
+  - Anonymous interactions preserved.
 
-  Development Step 4.
+  Development Steps 5–8.
+  Final artwork appreciation and voting: Build 1.6.
 */
-
-// SHARE CONNECTION
 
 const SHARE_HOST="https://p5-phone-share.npuckett.workers.dev";
 const SHARE_ROOM="a1-glade";
@@ -27,27 +23,16 @@ const SHARE_APP="bubble-pop";
 
 const INITIAL_SHARED_STATE={
   group:{
-    strokes:[],
-    version:0,
-    turnCount:0,
-    lastAction:"created",
-    versions:[],
-    zoomLevel:2.5,
-    zoomSetupVersion:1,
-    bubblePopCount:0,
-    sessionActive:true,
-    drawingLock:null
+    strokes:[],version:0,turnCount:0,lastAction:"created",
+    versions:[],zoomLevel:2.5,zoomSetupVersion:1,
+    bubblePopCount:0,sessionActive:true,
+    drawingLock:null,turnSystem:null
   },
   worldwide:{
-    artworks:[],
-    prompts:[],
-    zoomLevel:2.5,
-    zoomSetupVersion:1,
-    bubblePopCount:0
+    artworks:[],prompts:[],zoomLevel:2.5,
+    zoomSetupVersion:1,bubblePopCount:0
   }
 };
-
-// VISUAL SETTINGS
 
 const BACKGROUND="#000000";
 const PAPER="#101010";
@@ -83,17 +68,25 @@ const VERSION_PREVIEW_POP_TIME=550;
 const VERSION_PREVIEW_SHAKE_COOLDOWN=850;
 const VERSION_SHAKE_THRESHOLD=40;
 
-// COLLECTIVE DRAWING LOCK
+// Automated Collective turns
 
-const COLLECTIVE_LOCK_MS=30000;
-const COLLECTIVE_LOCK_REFRESH_MS=5000;
-const COLLECTIVE_LOCK_CONFIRM_MS=600;
+const TURN_WAIT_MS=30000;
+const TURN_NOTICE_MS=4000;
+const PRESENCE_GRACE_MS=5000;
+const HOST_SETTLE_MS=750;
 
-let collectiveClaimId=null;
-let collectiveClaimAt=0;
-let collectiveLastRenewal=0;
+let bpEntry=null;
+let bpJoinedAt=0;
+let bpPending=null;
+let bpActiveTurn=null;
+let bpSeenSession=null;
+let bpHostSince=0;
+let bpWasHost=false;
+let bpNextTick=0;
+let bpLastPresenceSignature="";
+let bpPresenceChangedAt=0;
 
-// ANONYMOUS SETTINGS
+// Anonymous settings
 
 const ANONYMOUS_BUBBLE_COUNT=14;
 const ANONYMOUS_FREE_COUNT=2;
@@ -124,8 +117,6 @@ const DEFAULT_PROMPTS=[
 
 const FREE_DRAWING_PROMPT="Draw anything you'd like.";
 
-// LOCAL APPLICATION STATE
-
 let activeMode="menu";
 let drawingMode=false;
 let eraserMode=false;
@@ -142,21 +133,15 @@ let waitingBubbles=[];
 let bubblePopAnimations=[];
 let sharedStructureReady=false;
 
-// INITIAL MODE SELECTION
-
 let initialModeConfirmed=false;
 let pendingModeSelection=null;
 let pendingModeTime=0;
 let modeInputBlockedUntil=0;
 
-// COLLECTIVE VERSION PREVIEW STATE
-
 let versionBubbles=[];
 let seenVersionIds=new Set();
 let activeVersionPreview=null;
 let lastVersionShake=-10000;
-
-// DRAWING TOOL STATE
 
 let paletteButtons=[];
 let brushSizeButton=null;
@@ -168,17 +153,10 @@ let brushAdjustmentActive=false;
 let brushPermissionPending=false;
 let tiltBaseline=0;
 
-// FIRST-TIME TILT TUTORIAL
-// These settings are local to this phone.
-// The tutorial is shared between the two modes,
-// but is never synchronized with other participants.
-
 let tiltTutorialSeen=false;
 let tiltTutorialOpen=false;
 let tiltTutorialButton=null;
 let tiltTutorialInputBlockedUntil=0;
-
-// ANONYMOUS STATE
 
 let worldwidePage="loading";
 let worldwideSelected=null;
@@ -214,7 +192,7 @@ let anonymousRevealTime=0;
 let anonymousLastShake=-10000;
 let anonymousDrawingReturnPage="view";
 
-// SETUP
+// Setup
 
 function setup(){
   createCanvas(windowWidth,windowHeight);
@@ -230,61 +208,49 @@ function setup(){
     room:SHARE_ROOM,
     app:SHARE_APP,
     shared:INITIAL_SHARED_STATE,
-    me:{role:"participant"},
+    me:{
+      role:"participant",
+      bpMode:"menu",
+      bpEntry:null,
+      bpJoinedAt:0,
+      bpRequest:null
+    },
     keep:true
   });
 
   showDesktopQr();
   updateLayout();
   createWaitingBubbles();
-
-  console.log(
-    "Bubble Pop Build 1.4 — First-Time Tilt Instructions"
-  );
+  console.log("Bubble Pop Build 1.5 — Automated Collective Turns");
 }
 
 function shareReady(){
   ensureSharedStructure();
+  publishCollectivePresence();
   console.log("Bubble Pop connected.");
 }
 
 function connectToShare(){
-  if(!window.shareConnected){
-    shareConnect();
-  }
+  if(!window.shareConnected){shareConnect();}
 }
 
-// SHARED STATE MIGRATION
+// Shared-state compatibility
 
 function ensureSharedStructure(){
   const room=window.shared;
+  if(!room||typeof room!=="object"){return false;}
 
-  if(!room||typeof room!=="object"){
-    return false;
-  }
-
-  const legacyStrokes=
-    Array.isArray(room.strokes)?room.strokes:[];
-
+  const legacyStrokes=Array.isArray(room.strokes)?room.strokes:[];
   const legacyVersion=Number(room.version)||0;
   const legacyTurnCount=Number(room.turnCount)||0;
   const legacyLastAction=room.lastAction||"created";
+  const legacyHasData=legacyStrokes.length>0||legacyVersion>0||legacyTurnCount>0;
 
-  const legacyHasData=
-    legacyStrokes.length>0||
-    legacyVersion>0||
-    legacyTurnCount>0;
-
-  if(!room.group||typeof room.group!=="object"){
-    room.group={};
-  }
+  if(!room.group||typeof room.group!=="object"){room.group={};}
 
   const group=room.group;
-
-  const groupHasData=
-    (Array.isArray(group.strokes)&&group.strokes.length>0)||
-    (Number(group.version)||0)>0||
-    (Number(group.turnCount)||0)>0;
+  const groupHasData=(Array.isArray(group.strokes)&&group.strokes.length>0)||
+    (Number(group.version)||0)>0||(Number(group.turnCount)||0)>0;
 
   if(legacyHasData&&!groupHasData){
     group.strokes=legacyStrokes;
@@ -300,25 +266,15 @@ function ensureSharedStructure(){
   if(!group.lastAction){group.lastAction="created";}
   if(typeof group.bubblePopCount!=="number"){group.bubblePopCount=0;}
   if(typeof group.sessionActive!=="boolean"){group.sessionActive=true;}
-
-  if(group.drawingLock===undefined){
-    group.drawingLock=null;
-  }
+  if(group.drawingLock===undefined){group.drawingLock=null;}
 
   if(group.zoomSetupVersion!==ZOOM_SETUP_VERSION){
     group.zoomLevel=MAX_ZOOM;
     group.zoomSetupVersion=ZOOM_SETUP_VERSION;
   }
 
-  if(typeof group.zoomLevel!=="number"){
-    group.zoomLevel=MAX_ZOOM;
-  }
-
-  group.zoomLevel=constrain(
-    group.zoomLevel,
-    MIN_ZOOM,
-    MAX_ZOOM
-  );
+  if(typeof group.zoomLevel!=="number"){group.zoomLevel=MAX_ZOOM;}
+  group.zoomLevel=constrain(group.zoomLevel,MIN_ZOOM,MAX_ZOOM);
 
   if(!room.worldwide||typeof room.worldwide!=="object"){
     room.worldwide={};
@@ -326,32 +282,17 @@ function ensureSharedStructure(){
 
   const worldwide=room.worldwide;
 
-  if(!Array.isArray(worldwide.artworks)){
-    worldwide.artworks=[];
-  }
-
-  if(!Array.isArray(worldwide.prompts)){
-    worldwide.prompts=[];
-  }
-
-  if(typeof worldwide.bubblePopCount!=="number"){
-    worldwide.bubblePopCount=0;
-  }
+  if(!Array.isArray(worldwide.artworks)){worldwide.artworks=[];}
+  if(!Array.isArray(worldwide.prompts)){worldwide.prompts=[];}
+  if(typeof worldwide.bubblePopCount!=="number"){worldwide.bubblePopCount=0;}
 
   if(worldwide.zoomSetupVersion!==ZOOM_SETUP_VERSION){
     worldwide.zoomLevel=MAX_ZOOM;
     worldwide.zoomSetupVersion=ZOOM_SETUP_VERSION;
   }
 
-  if(typeof worldwide.zoomLevel!=="number"){
-    worldwide.zoomLevel=MAX_ZOOM;
-  }
-
-  worldwide.zoomLevel=constrain(
-    worldwide.zoomLevel,
-    MIN_ZOOM,
-    MAX_ZOOM
-  );
+  if(typeof worldwide.zoomLevel!=="number"){worldwide.zoomLevel=MAX_ZOOM;}
+  worldwide.zoomLevel=constrain(worldwide.zoomLevel,MIN_ZOOM,MAX_ZOOM);
 
   delete room.strokes;
   delete room.version;
@@ -361,9 +302,6 @@ function ensureSharedStructure(){
   sharedStructureReady=true;
   return true;
 }
-
-// LOCAL COLLECTIVE BRUSH SETTINGS
-// Collective zoom remains shared.
 
 let collectiveLocalColor=WHITE;
 let collectiveLocalSize=4;
@@ -375,35 +313,22 @@ const collectiveTools={
   set brushColor(value){collectiveLocalColor=value;},
   get brushSize(){return collectiveLocalSize;},
   set brushSize(value){collectiveLocalSize=value;},
-  get zoomLevel(){
-    return(getGroupState()||fallbackToolSettings).zoomLevel;
-  },
-  set zoomLevel(value){
-    (getGroupState()||fallbackToolSettings).zoomLevel=value;
-  }
+  get zoomLevel(){return(getGroupState()||fallbackToolSettings).zoomLevel;},
+  set zoomLevel(value){(getGroupState()||fallbackToolSettings).zoomLevel=value;}
 };
 
 function getActiveToolSettings(){
-  if(activeMode==="worldwide"){
-    return worldwideTools;
-  }
-
+  if(activeMode==="worldwide"){return worldwideTools;}
   return collectiveTools;
 }
 
-function getGroupState(){
-  return window.shared?.group||null;
-}
-
-function getWorldwideState(){
-  return window.shared?.worldwide||null;
-}
+function getGroupState(){return window.shared?.group||null;}
+function getWorldwideState(){return window.shared?.worldwide||null;}
 
 function getSharedData(){
   const room=window.shared||{};
   const group=room.group||room;
-
-  return {
+  return{
     strokes:Array.isArray(group.strokes)?group.strokes:[],
     version:Number(group.version)||0,
     turnCount:Number(group.turnCount)||0,
@@ -412,11 +337,9 @@ function getSharedData(){
   };
 }
 
-function cloneData(value){
-  return JSON.parse(JSON.stringify(value));
-}
+function cloneData(value){return JSON.parse(JSON.stringify(value));}
 
-// MAIN DRAW LOOP
+// Main draw loop
 
 function draw(){
   background(BACKGROUND);
@@ -425,9 +348,14 @@ function draw(){
     ensureSharedStructure();
   }
 
-  if(!tiltTutorialOpen){
-    updateBrushSizeFromTilt();
-  }
+  // The Share host coordinates Collective even when
+  // viewing Anonymous or the mode selection screen.
+
+  tickCollectiveHost();
+
+  if(activeMode==="group"){updateCollectiveDrawingLock();}
+
+  if(!tiltTutorialOpen){updateBrushSizeFromTilt();}
 
   if(activeMode==="menu"){
     drawModeSelection();
@@ -438,21 +366,11 @@ function draw(){
 
   if(activeMode==="worldwide"){
     drawAnonymous();
-
-    if(tiltTutorialOpen){
-      drawTiltTutorial();
-    }
-
+    if(tiltTutorialOpen){drawTiltTutorial();}
     return;
   }
 
   if(activeMode==="group"){
-
-    // The drawing lock continues updating even
-    // when the tutorial is open.
-
-    updateCollectiveDrawingLock();
-
     syncVersionBubbles();
     drawHeader();
     drawCanvasCircle();
@@ -476,16 +394,11 @@ function draw(){
     drawFooter();
     drawVersionPreview();
 
-    // Draw the tutorial last so it appears
-    // above the entire existing interface.
-
-    if(tiltTutorialOpen){
-      drawTiltTutorial();
-    }
+    if(tiltTutorialOpen){drawTiltTutorial();}
   }
 }
 
-// MAIN MENU
+// Mode selection
 
 function drawModeSelection(){
   const buttonWidth=min(width-48,360);
@@ -495,18 +408,9 @@ function drawModeSelection(){
   const totalHeight=buttonHeight*2+gap;
   const startY=height/2-totalHeight/2+30;
 
-  groupMenuButton={
-    x,
-    y:startY,
-    w:buttonWidth,
-    h:buttonHeight
-  };
-
+  groupMenuButton={x,y:startY,w:buttonWidth,h:buttonHeight};
   worldwideMenuButton={
-    x,
-    y:startY+buttonHeight+gap,
-    w:buttonWidth,
-    h:buttonHeight
+    x,y:startY+buttonHeight+gap,w:buttonWidth,h:buttonHeight
   };
 
   noStroke();
@@ -519,38 +423,16 @@ function drawModeSelection(){
   textSize(14);
   text("Choose your experience",width/2,startY-50);
 
-  drawMenuCard(
-    groupMenuButton,
-    "COLLECTIVE",
-    "Develop a shared artwork together."
-  );
-
-  drawMenuCard(
-    worldwideMenuButton,
-    "ANONYMOUS",
-    "Explore an evolving collection of artworks."
-  );
+  drawMenuCard(groupMenuButton,"COLLECTIVE","Develop a shared artwork together.");
+  drawMenuCard(worldwideMenuButton,"ANONYMOUS","Explore an evolving collection of artworks.");
 
   if(!initialModeConfirmed&&pendingModeSelection){
-
-    const selectedButton=
-      pendingModeSelection==="group"?
-        groupMenuButton:
-        worldwideMenuButton;
-
+    const selectedButton=pendingModeSelection==="group"?groupMenuButton:worldwideMenuButton;
     push();
     noFill();
     stroke("#B69BFF");
     strokeWeight(2);
-
-    rect(
-      selectedButton.x,
-      selectedButton.y,
-      selectedButton.w,
-      selectedButton.h,
-      14
-    );
-
+    rect(selectedButton.x,selectedButton.y,selectedButton.w,selectedButton.h,14);
     pop();
   }
 
@@ -562,24 +444,16 @@ function drawModeSelection(){
   let instruction="Every session creates something different.";
 
   if(!initialModeConfirmed){
-
     if(pendingModeSelection){
-      instruction="Tap again to enter "+
-        (pendingModeSelection==="group"?"Collective":"Anonymous");
+      instruction="Tap again to enter "+(pendingModeSelection==="group"?"Collective":"Anonymous");
     }else{
       instruction="Tap twice to choose your experience.";
     }
   }
 
   text(instruction,width/2,startY+totalHeight+30);
-
   textSize(10);
-
-  text(
-    window.shareConnected?"CONNECTED":"TAP A MODE TO JOIN",
-    width/2,
-    height-20
-  );
+  text(window.shareConnected?"CONNECTED":"TAP A MODE TO JOIN",width/2,height-20);
 }
 
 function drawMenuCard(button,heading,description){
@@ -589,39 +463,25 @@ function drawMenuCard(button,heading,description){
   strokeWeight(1);
   fill(16,16,16);
   rect(button.x,button.y,button.w,button.h,14);
-
   noStroke();
   fill(WHITE);
   textAlign(CENTER,CENTER);
   textSize(16);
   text(heading,button.x+button.w/2,button.y+25);
-
   fill(MUTED);
   textSize(11);
   text(description,button.x+button.w/2,button.y+51);
-
   pop();
 }
 
 function handleModeSelection(x,y){
-  if(millis()<modeInputBlockedUntil){
-    return;
-  }
+  if(millis()<modeInputBlockedUntil){return;}
 
   let selectedMode=null;
+  if(insideButton(x,y,groupMenuButton)){selectedMode="group";}
+  if(insideButton(x,y,worldwideMenuButton)){selectedMode="worldwide";}
 
-  if(insideButton(x,y,groupMenuButton)){
-    selectedMode="group";
-  }
-
-  if(insideButton(x,y,worldwideMenuButton)){
-    selectedMode="worldwide";
-  }
-
-  if(!selectedMode){
-    pendingModeSelection=null;
-    return;
-  }
+  if(!selectedMode){pendingModeSelection=null;return;}
 
   if(!initialModeConfirmed){
     const elapsed=millis()-pendingModeTime;
@@ -632,25 +492,25 @@ function handleModeSelection(x,y){
       return;
     }
 
-    if(elapsed<180){
-      return;
-    }
-
+    if(elapsed<180){return;}
     initialModeConfirmed=true;
     pendingModeSelection=null;
   }
 
   connectToShare();
 
-  if(selectedMode==="group"){
-    enterCollective();
-  }else{
-    enterAnonymous();
-  }
+  if(selectedMode==="group"){enterCollective();}
+  else{enterAnonymous();}
 }
 
 function enterCollective(){
   activeMode="group";
+  bpEntry=worldwideId();
+  bpJoinedAt=Date.now();
+  bpPending=null;
+  bpActiveTurn=null;
+  publishCollectivePresence();
+
   drawingMode=false;
   eraserMode=false;
   localStrokes=[];
@@ -661,14 +521,15 @@ function enterCollective(){
   bubblePopAnimations=[];
 
   closeTiltTutorial();
-
   updateLayout();
   createWaitingBubbles();
 }
 
 function enterAnonymous(){
   activeMode="worldwide";
+  publishCollectivePresence();
   resetAnonymousDrawing();
+
   worldwidePage="loading";
   worldwideMessage="";
   anonymousBubbles=[];
@@ -681,14 +542,14 @@ function enterAnonymous(){
   bubblePopAnimations=[];
 
   closeTiltTutorial();
-
   updateLayout();
 }
 
 function returnToModes(){
-
   if(activeMode==="group"){
-    releaseCollectiveDrawingLock();
+    bpEntry=null;
+    bpPending=null;
+    bpActiveTurn=null;
   }
 
   drawingMode=false;
@@ -701,14 +562,12 @@ function returnToModes(){
   anonymousPop=null;
 
   closeTiltTutorial();
-
   activeMode="menu";
-}
-
-// LAYOUT
+  publishCollectivePresence();
+}// Layout
 
 function updateLayout(){
-  const areaTop=125;
+  const areaTop=activeMode==="group"?153:125;
   const areaBottom=height-245;
   const availableHeight=max(180,areaBottom-areaTop);
   const baseDiameter=max(180,min(width-72,availableHeight*0.88));
@@ -742,9 +601,7 @@ function updateLayout(){
   for(let i=0;i<DRAWING_PALETTE.length;i++){
     paletteButtons.push({
       x:paletteStartX+i*(swatchSize+swatchGap),
-      y:paletteY,
-      w:swatchSize,
-      h:swatchSize
+      y:paletteY,w:swatchSize,h:swatchSize
     });
   }
 
@@ -755,7 +612,7 @@ function updateLayout(){
   zoomInButton={x:width-58,y:height-174,w:36,h:32};
 }
 
-// BUTTON DRAWING
+// Button rendering
 
 function drawSmallTextButton(button,label){
   if(!button)return;
@@ -819,7 +676,7 @@ function drawDisabledCollectiveButton(button,label){
   pop();
 }
 
-// COLLECTIVE HEADER
+// Collective header
 
 function drawHeader(){
   const data=getSharedData();
@@ -839,9 +696,7 @@ function drawHeader(){
   fill(window.shareConnected?WHITE:MUTED);
   text(window.shareConnected?"CONNECTED":"CONNECTING...",width-20,25);
 
-  if(!drawingMode){
-    drawSmallTextButton(modeButton,"MODES");
-  }
+  if(!drawingMode){drawSmallTextButton(modeButton,"MODES");}
 
   textAlign(LEFT,TOP);
   fill(MUTED);
@@ -850,9 +705,20 @@ function drawHeader(){
 
   textSize(11);
   text("Bubbles popped: "+(getGroupState()?.bubblePopCount||0),21,105);
+
+  const q=getTurnSystem();
+  const roster=liveCollectivePresence();
+  const mine=q?.roster?.find(p=>p.id===bpEntry);
+  const current=q?.roster?.find(p=>p.id===q.current);
+
+  text("Participants: "+roster.length,21,121);
+  text(mine?.number?"You: player "+mine.number:"Awaiting player number",21,136);
+
+  textAlign(RIGHT,TOP);
+  text(current?.number?"Current player: "+current.number:"",width-20,136);
 }
 
-// DRAWING CANVAS
+// Drawing canvas
 
 function drawCircleBackground(){
   push();
@@ -868,7 +734,6 @@ function drawCircleBackground(){
 
 function drawCanvasCircle(){
   drawCircleBackground();
-
   const data=getSharedData();
 
   if(data.strokes.length===0&&localStrokes.length===0&&!currentStroke){
@@ -882,23 +747,13 @@ function drawCanvasCircle(){
 
 function drawSharedArtwork(){
   const data=getSharedData();
-
-  for(const strokeData of data.strokes){
-    drawStroke(strokeData);
-  }
+  for(const strokeData of data.strokes){drawStroke(strokeData);}
 }
 
 function drawLocalArtwork(){
-  for(const strokeData of localStrokes){
-    drawStroke(strokeData);
-  }
-
-  if(currentStroke){
-    drawStroke(currentStroke);
-  }
+  for(const strokeData of localStrokes){drawStroke(strokeData);}
+  if(currentStroke){drawStroke(currentStroke);}
 }
-
-// STROKE RENDERING
 
 function drawStroke(strokeData,zoomOverride,targetArea){
   if(!strokeData||!Array.isArray(strokeData.points)||strokeData.points.length===0){
@@ -909,17 +764,11 @@ function drawStroke(strokeData,zoomOverride,targetArea){
   const area=targetArea||canvasArea;
 
   const zoom=constrain(
-    Number(
-      zoomOverride!==undefined?
-        zoomOverride:
-        getActiveToolSettings().zoomLevel
-    )||MAX_ZOOM,
-    MIN_ZOOM,
-    MAX_ZOOM
+    Number(zoomOverride!==undefined?zoomOverride:getActiveToolSettings().zoomLevel)||MAX_ZOOM,
+    MIN_ZOOM,MAX_ZOOM
   );
 
   push();
-
   drawingContext.save();
   drawingContext.beginPath();
   drawingContext.arc(area.x,area.y,area.radius,0,Math.PI*2);
@@ -932,16 +781,13 @@ function drawStroke(strokeData,zoomOverride,targetArea){
   noFill();
 
   if(points.length===1){
-
     const px=area.x+(points[0].x-0.5)*area.baseDiameter*zoom;
     const py=area.y+(points[0].y-0.5)*area.baseDiameter*zoom;
 
     noStroke();
     fill(strokeData.color||WHITE);
     circle(px,py,strokeData.weight||4);
-
   }else{
-
     beginShape();
 
     for(const point of points){
@@ -957,13 +803,12 @@ function drawStroke(strokeData,zoomOverride,targetArea){
   pop();
 }
 
-// DRAWING TOOL DISPLAY
+// Drawing tool controls
 
 function drawSharedToolControls(){
   const settings=getActiveToolSettings();
 
   for(let i=0;i<paletteButtons.length;i++){
-
     const button=paletteButtons[i];
     const selected=settings.brushColor===DRAWING_PALETTE[i].color;
 
@@ -989,14 +834,7 @@ function drawSharedToolControls(){
   stroke(brushAdjustmentActive?"#FFE66D":BORDER);
   strokeWeight(brushAdjustmentActive?2:1);
   fill(brushAdjustmentActive?"#29251A":PAPER);
-
-  rect(
-    brushSizeButton.x,
-    brushSizeButton.y,
-    brushSizeButton.w,
-    brushSizeButton.h,
-    8
-  );
+  rect(brushSizeButton.x,brushSizeButton.y,brushSizeButton.w,brushSizeButton.h,8);
 
   noStroke();
   fill(WHITE);
@@ -1004,9 +842,7 @@ function drawSharedToolControls(){
   textSize(10);
 
   text(
-    brushAdjustmentActive?
-      "TILT LEFT / RIGHT TO CHANGE SIZE":
-      "BRUSH SIZE · TAP, THEN TILT",
+    brushAdjustmentActive?"TILT LEFT / RIGHT TO CHANGE SIZE":"BRUSH SIZE · TAP, THEN TILT",
     brushSizeButton.x+brushSizeButton.w/2,
     brushSizeButton.y+brushSizeButton.h/2
   );
@@ -1014,52 +850,27 @@ function drawSharedToolControls(){
   pop();
 
   const ratio=constrain(
-    (settings.brushSize-MIN_BRUSH_SIZE)/
-    (MAX_BRUSH_SIZE-MIN_BRUSH_SIZE),
-    0,
-    1
+    (settings.brushSize-MIN_BRUSH_SIZE)/(MAX_BRUSH_SIZE-MIN_BRUSH_SIZE),0,1
   );
 
   noStroke();
   fill("#444444");
-
-  rect(
-    brushSizeTrack.x,
-    brushSizeTrack.y,
-    brushSizeTrack.w,
-    brushSizeTrack.h,
-    4
-  );
+  rect(brushSizeTrack.x,brushSizeTrack.y,brushSizeTrack.w,brushSizeTrack.h,4);
 
   fill(brushAdjustmentActive?"#FFE66D":WHITE);
-
-  rect(
-    brushSizeTrack.x,
-    brushSizeTrack.y,
-    brushSizeTrack.w*ratio,
-    brushSizeTrack.h,
-    4
-  );
+  rect(brushSizeTrack.x,brushSizeTrack.y,brushSizeTrack.w*ratio,brushSizeTrack.h,4);
 
   circle(
     brushSizeTrack.x+brushSizeTrack.w*ratio,
-    brushSizeTrack.y+brushSizeTrack.h/2,
-    12
+    brushSizeTrack.y+brushSizeTrack.h/2,12
   );
 
   fill(MUTED);
   textAlign(LEFT,CENTER);
   textSize(10);
+  text("SIZE "+Math.round(settings.brushSize),brushSizeTrack.x,brushSizeTrack.y+17);
 
-  text(
-    "SIZE "+Math.round(settings.brushSize),
-    brushSizeTrack.x,
-    brushSizeTrack.y+17
-  );
-
-  if(drawingMode){
-    drawEraserButton();
-  }
+  if(drawingMode){drawEraserButton();}
 
   const zoomAllowed=drawingMode;
 
@@ -1071,11 +882,8 @@ function drawSharedToolControls(){
   textSize(10);
 
   text(
-    zoomAllowed?
-      Math.round((settings.zoomLevel||MAX_ZOOM)*100)+"%":
-      "TURN ONLY",
-    width-63,
-    height-128
+    zoomAllowed?Math.round((settings.zoomLevel||MAX_ZOOM)*100)+"%":"TURN ONLY",
+    width-63,height-128
   );
 }
 
@@ -1085,26 +893,13 @@ function drawEraserButton(){
   stroke(eraserMode?"#FFE66D":BORDER);
   strokeWeight(eraserMode?2:1);
   fill(eraserMode?"#29251A":PAPER);
-
-  rect(
-    eraserButton.x,
-    eraserButton.y,
-    eraserButton.w,
-    eraserButton.h,
-    7
-  );
+  rect(eraserButton.x,eraserButton.y,eraserButton.w,eraserButton.h,7);
 
   noStroke();
   fill(eraserMode?"#FFE66D":WHITE);
   textAlign(CENTER,CENTER);
   textSize(11);
-
-  text(
-    eraserMode?"ON":"ER",
-    eraserButton.x+eraserButton.w/2,
-    eraserButton.y+eraserButton.h/2
-  );
-
+  text(eraserMode?"ON":"ER",eraserButton.x+eraserButton.w/2,eraserButton.y+eraserButton.h/2);
   pop();
 }
 
@@ -1123,46 +918,29 @@ function drawZoomButton(button,label,enabled){
   pop();
 }
 
-// FIRST-TIME TILT TUTORIAL
+// Existing first-time tilt tutorial
 
 function openTiltTutorial(){
-
-  // Finish any current stroke before opening
-  // the instructional overlay.
-
   mouseReleased();
-
   brushAdjustmentActive=false;
   brushPermissionPending=false;
-
   tiltTutorialOpen=true;
   tiltTutorialButton=null;
-
-  // Prevent the opening tap from also
-  // activating the confirmation button.
-
   tiltTutorialInputBlockedUntil=millis()+180;
 }
 
 function closeTiltTutorial(){
-
-  // Closing the tutorial must not reset
-  // whether the participant has already seen it.
-
   tiltTutorialOpen=false;
   tiltTutorialButton=null;
 }
 
 function drawTiltTutorialPhone(x,y,angle,brushDiameter,phoneScale){
-
   push();
-
   translate(x,y);
   scale(phoneScale);
   rotate(angle);
 
   rectMode(CENTER);
-
   stroke(WHITE);
   strokeWeight(1.5);
   fill(PAPER);
@@ -1185,108 +963,43 @@ function drawTiltTutorialPhone(x,y,angle,brushDiameter,phoneScale){
 }
 
 function drawTiltTutorial(){
-
-  if(!tiltTutorialOpen){
-    return;
-  }
+  if(!tiltTutorialOpen){return;}
 
   push();
-
   rectMode(CORNER);
-
-  // Dim the existing experience without
-  // replacing or resetting any artwork.
-
   noStroke();
   fill(0,210);
   rect(0,0,width,height);
 
-  // Scale the tutorial to fit smaller screens.
-
-  const panelScale=min(
-    1,
-    (width-24)/320,
-    (height-24)/350
-  );
-
+  const panelScale=min(1,(width-24)/320,(height-24)/350);
   const panelWidth=320*panelScale;
   const panelHeight=350*panelScale;
-
   const panelX=(width-panelWidth)/2;
   const panelY=(height-panelHeight)/2;
 
   stroke(BORDER);
   strokeWeight(1);
   fill(PAPER);
-
-  rect(
-    panelX,
-    panelY,
-    panelWidth,
-    panelHeight,
-    14*panelScale
-  );
-
-  // Heading
+  rect(panelX,panelY,panelWidth,panelHeight,14*panelScale);
 
   noStroke();
   fill(WHITE);
   textAlign(CENTER,CENTER);
   textSize(19*panelScale);
-
-  text(
-    "change your brush size",
-    width/2,
-    panelY+31*panelScale
-  );
-
-  // Three illustrations showing smaller,
-  // medium and larger brush sizes.
+  text("change your brush size",width/2,panelY+31*panelScale);
 
   const phoneY=panelY+99*panelScale;
 
-  drawTiltTutorialPhone(
-    panelX+64*panelScale,
-    phoneY,
-    -25,
-    5,
-    panelScale
-  );
-
-  drawTiltTutorialPhone(
-    panelX+160*panelScale,
-    phoneY,
-    0,
-    12,
-    panelScale
-  );
-
-  drawTiltTutorialPhone(
-    panelX+256*panelScale,
-    phoneY,
-    25,
-    23,
-    panelScale
-  );
+  drawTiltTutorialPhone(panelX+64*panelScale,phoneY,-25,5,panelScale);
+  drawTiltTutorialPhone(panelX+160*panelScale,phoneY,0,12,panelScale);
+  drawTiltTutorialPhone(panelX+256*panelScale,phoneY,25,23,panelScale);
 
   noStroke();
   fill(MUTED);
   textAlign(CENTER,CENTER);
   textSize(10*panelScale);
-
-  text(
-    "smaller",
-    panelX+64*panelScale,
-    panelY+151*panelScale
-  );
-
-  text(
-    "larger",
-    panelX+256*panelScale,
-    panelY+151*panelScale
-  );
-
-  // Main instructions
+  text("smaller",panelX+64*panelScale,panelY+151*panelScale);
+  text("larger",panelX+256*panelScale,panelY+151*panelScale);
 
   fill(WHITE);
   textSize(13*panelScale);
@@ -1294,18 +1007,14 @@ function drawTiltTutorial(){
 
   text(
     "Tilt your phone left or right to change your brush size.",
-    panelX+20*panelScale,
-    panelY+167*panelScale,
-    panelWidth-40*panelScale,
-    43*panelScale
+    panelX+20*panelScale,panelY+167*panelScale,
+    panelWidth-40*panelScale,43*panelScale
   );
 
   text(
     "Tap the brush size button again when you're done.",
-    panelX+20*panelScale,
-    panelY+212*panelScale,
-    panelWidth-40*panelScale,
-    40*panelScale
+    panelX+20*panelScale,panelY+212*panelScale,
+    panelWidth-40*panelScale,40*panelScale
   );
 
   fill(MUTED);
@@ -1314,15 +1023,9 @@ function drawTiltTutorial(){
 
   text(
     "You can also tap the size slider to adjust it manually.",
-    panelX+20*panelScale,
-    panelY+255*panelScale,
-    panelWidth-40*panelScale,
-    32*panelScale
+    panelX+20*panelScale,panelY+255*panelScale,
+    panelWidth-40*panelScale,32*panelScale
   );
-
-  // GOT IT button.
-  // This button works independently of
-  // the shared connection.
 
   tiltTutorialButton={
     x:panelX+20*panelScale,
@@ -1333,18 +1036,13 @@ function drawTiltTutorial(){
 
   noStroke();
   fill(WHITE);
-
   rect(
-    tiltTutorialButton.x,
-    tiltTutorialButton.y,
-    tiltTutorialButton.w,
-    tiltTutorialButton.h,
-    8*panelScale
+    tiltTutorialButton.x,tiltTutorialButton.y,
+    tiltTutorialButton.w,tiltTutorialButton.h,8*panelScale
   );
 
   fill(BACKGROUND);
   textSize(13*panelScale);
-
   text(
     "GOT IT",
     tiltTutorialButton.x+tiltTutorialButton.w/2,
@@ -1355,118 +1053,62 @@ function drawTiltTutorial(){
 }
 
 function handleTiltTutorialPress(x,y){
-
-  if(!tiltTutorialOpen){
-    return false;
-  }
-
-  if(millis()<tiltTutorialInputBlockedUntil){
-    return true;
-  }
+  if(!tiltTutorialOpen){return false;}
+  if(millis()<tiltTutorialInputBlockedUntil){return true;}
 
   if(insideButton(x,y,tiltTutorialButton)){
-
     tiltTutorialSeen=true;
-
     closeTiltTutorial();
-
-    // Prevent confirmation from also activating
-    // a drawing control underneath the pop-up.
-
     tiltTutorialInputBlockedUntil=millis()+250;
-
-    // Use the existing motion permission
-    // and tilt activation behaviour.
-
     activateBrushTiltAdjustment();
   }
-
-  // All touches are consumed while the
-  // instructional pop-up is open.
 
   return true;
 }
 
-// BRUSH SIZE ACTIVATION
-
 function activateBrushTiltAdjustment(){
-
   if(window.sensorsEnabled){
-
     brushPermissionPending=false;
     brushAdjustmentActive=true;
     tiltBaseline=rotationY;
-
   }else{
-
     brushAdjustmentActive=false;
     brushPermissionPending=true;
-
-    enableGyroTap(
-      "Tap to enable tilt controls"
-    );
+    enableGyroTap("Tap to enable tilt controls");
   }
 }
 
-// DRAWING TOOL INPUT
-
 function handleToolControlPress(x,y){
-
-  if(tiltTutorialOpen){
-    return true;
-  }
+  if(tiltTutorialOpen){return true;}
 
   const settings=getActiveToolSettings();
 
   for(let i=0;i<paletteButtons.length;i++){
-
     if(insideButton(x,y,paletteButtons[i])){
-
       settings.brushColor=DRAWING_PALETTE[i].color;
-
       return true;
     }
   }
 
   if(insideButton(x,y,brushSizeButton)){
-
     if(brushAdjustmentActive){
-
       brushAdjustmentActive=false;
       brushPermissionPending=false;
-
     }else if(!tiltTutorialSeen){
-
-      // Show the tutorial before enabling
-      // the first tilt adjustment.
-
       openTiltTutorial();
-
     }else{
-
-      // Subsequent presses activate the
-      // original tilt interaction directly.
-
       activateBrushTiltAdjustment();
     }
-
     return true;
   }
 
   const sliderHitArea={
-    x:brushSizeTrack.x,
-    y:brushSizeTrack.y-10,
-    w:brushSizeTrack.w,
-    h:28
+    x:brushSizeTrack.x,y:brushSizeTrack.y-10,
+    w:brushSizeTrack.w,h:28
   };
 
   if(insideButton(x,y,sliderHitArea)){
-
-    const ratio=constrain(
-      (x-brushSizeTrack.x)/brushSizeTrack.w,
-      0,
-      1
-    );
+    const ratio=constrain((x-brushSizeTrack.x)/brushSizeTrack.w,0,1);
 
     settings.brushSize=Math.round(
       map(ratio,0,1,MIN_BRUSH_SIZE,MAX_BRUSH_SIZE)
@@ -1474,7 +1116,6 @@ function handleToolControlPress(x,y){
 
     brushAdjustmentActive=false;
     brushPermissionPending=false;
-
     return true;
   }
 
@@ -1486,74 +1127,42 @@ function handleToolControlPress(x,y){
   }
 
   if(insideButton(x,y,zoomOutButton)){
-
     if(drawingMode){
-      settings.zoomLevel=max(
-        MIN_ZOOM,
-        (Number(settings.zoomLevel)||MAX_ZOOM)-ZOOM_STEP
-      );
+      settings.zoomLevel=max(MIN_ZOOM,(Number(settings.zoomLevel)||MAX_ZOOM)-ZOOM_STEP);
     }
-
     return true;
   }
 
   if(insideButton(x,y,zoomInButton)){
-
     if(drawingMode){
-      settings.zoomLevel=min(
-        MAX_ZOOM,
-        (Number(settings.zoomLevel)||MAX_ZOOM)+ZOOM_STEP
-      );
+      settings.zoomLevel=min(MAX_ZOOM,(Number(settings.zoomLevel)||MAX_ZOOM)+ZOOM_STEP);
     }
-
     return true;
   }
 
   return false;
 }
 
-// TILT CONTROL
-
 function updateBrushSizeFromTilt(){
-
-  if(
-    tiltTutorialOpen||
-    !brushAdjustmentActive||
-    !window.sensorsEnabled||
-    !window.shareConnected
-  ){
+  if(tiltTutorialOpen||!brushAdjustmentActive||!window.sensorsEnabled||!window.shareConnected){
     return;
   }
 
   let difference=rotationY-tiltBaseline;
 
-  if(difference>180){
-    difference-=360;
-  }
-
-  if(difference<-180){
-    difference+=360;
-  }
+  if(difference>180){difference-=360;}
+  if(difference<-180){difference+=360;}
 
   difference=constrain(difference,-30,30);
 
-  const newSize=Math.round(
-    map(difference,-30,30,MIN_BRUSH_SIZE,MAX_BRUSH_SIZE)
-  );
-
+  const newSize=Math.round(map(difference,-30,30,MIN_BRUSH_SIZE,MAX_BRUSH_SIZE));
   const settings=getActiveToolSettings();
 
-  if(settings.brushSize!==newSize){
-    settings.brushSize=newSize;
-  }
+  if(settings.brushSize!==newSize){settings.brushSize=newSize;}
 }
 
-// MOTION PERMISSION CALLBACK
-
 function userSetupComplete(){
-
   if(brushPermissionPending){
-
     brushPermissionPending=false;
 
     if(window.sensorsEnabled&&!tiltTutorialOpen){
@@ -1569,7 +1178,7 @@ function userSetupComplete(){
   }
 }
 
-// LOCAL ERASER
+// Local eraser
 
 function getEraserRadius(){
   const settings=getActiveToolSettings();
@@ -1578,12 +1187,10 @@ function getEraserRadius(){
 
 function getStrokeScreenPoint(point){
   const zoom=constrain(
-    Number(getActiveToolSettings().zoomLevel)||MAX_ZOOM,
-    MIN_ZOOM,
-    MAX_ZOOM
+    Number(getActiveToolSettings().zoomLevel)||MAX_ZOOM,MIN_ZOOM,MAX_ZOOM
   );
 
-  return {
+  return{
     x:canvasArea.x+(point.x-0.5)*canvasArea.baseDiameter*zoom,
     y:canvasArea.y+(point.y-0.5)*canvasArea.baseDiameter*zoom
   };
@@ -1593,21 +1200,14 @@ function distanceToSegment(px,py,ax,ay,bx,by){
   const dx=bx-ax;
   const dy=by-ay;
 
-  if(dx===0&&dy===0){
-    return dist(px,py,ax,ay);
-  }
+  if(dx===0&&dy===0){return dist(px,py,ax,ay);}
 
-  const t=constrain(
-    ((px-ax)*dx+(py-ay)*dy)/(dx*dx+dy*dy),
-    0,
-    1
-  );
+  const t=constrain(((px-ax)*dx+(py-ay)*dy)/(dx*dx+dy*dy),0,1);
 
   return dist(px,py,ax+t*dx,ay+t*dy);
 }
 
 function strokeTouchesEraser(strokeData,x,y){
-
   if(!strokeData||!Array.isArray(strokeData.points)||!strokeData.points.length){
     return false;
   }
@@ -1621,26 +1221,19 @@ function strokeTouchesEraser(strokeData,x,y){
   }
 
   for(let i=0;i<points.length-1;i++){
-
     const a=getStrokeScreenPoint(points[i]);
     const b=getStrokeScreenPoint(points[i+1]);
 
-    if(distanceToSegment(x,y,a.x,a.y,b.x,b.y)<=radius){
-      return true;
-    }
+    if(distanceToSegment(x,y,a.x,a.y,b.x,b.y)<=radius){return true;}
   }
 
   return false;
 }
 
 function eraseLocalStrokesAt(x,y){
-
-  if(!drawingMode||!eraserMode){
-    return;
-  }
+  if(!drawingMode||!eraserMode){return;}
 
   for(let i=localStrokes.length-1;i>=0;i--){
-
     if(strokeTouchesEraser(localStrokes[i],x,y)){
       localStrokes.splice(i,1);
     }
@@ -1657,9 +1250,7 @@ function drawEraserCursor(){
   stroke(255,230,109,210);
   strokeWeight(1.5);
   circle(mouseX,mouseY,getEraserRadius()*2);
-}
-
-// COLLECTIVE WAITING BUBBLES
+}// Collective waiting bubbles
 
 function createWaitingBubbles(){
   waitingBubbles=[];
@@ -1685,12 +1276,9 @@ function makeWaitingBubble(){
     }
   }
 
-  if(!found){
-    x=random(width);
-    y=random(height);
-  }
+  if(!found){x=random(width);y=random(height);}
 
-  return {
+  return{
     x,y,size,
     speed:random(0.35,1.15),
     phase:random(360),
@@ -1704,7 +1292,6 @@ function makeWaitingBubble(){
 
 function updateWaitingBubbles(){
   for(let i=0;i<waitingBubbles.length;i++){
-
     const b=waitingBubbles[i];
 
     if(b.popping){continue;}
@@ -1727,9 +1314,7 @@ function updateWaitingBubbles(){
 
 function drawWaitingBubbles(){
   for(const b of waitingBubbles){
-    if(!b.popping){
-      drawWaitingBubble(b);
-    }
+    if(!b.popping){drawWaitingBubble(b);}
   }
 }
 
@@ -1776,15 +1361,10 @@ function popWaitingBubble(b){
   b.popping=true;
 
   bubblePopAnimations.push({
-    x:b.x,
-    y:b.y,
-    size:b.size,
-    startTime:millis()
+    x:b.x,y:b.y,size:b.size,startTime:millis()
   });
 
-  const state=activeMode==="worldwide"?
-    getWorldwideState():
-    getGroupState();
+  const state=activeMode==="worldwide"?getWorldwideState():getGroupState();
 
   if(state&&window.shareConnected){
     state.bubblePopCount=(Number(state.bubblePopCount)||0)+1;
@@ -1793,7 +1373,6 @@ function popWaitingBubble(b){
 
 function drawBubblePopAnimations(){
   for(let i=bubblePopAnimations.length-1;i>=0;i--){
-
     const animation=bubblePopAnimations[i];
     const progress=constrain((millis()-animation.startTime)/400,0,1);
     const size=animation.size*(1+progress*0.8);
@@ -1819,7 +1398,6 @@ function drawBubblePopAnimations(){
     }
 
     if(progress>=1){
-
       bubblePopAnimations.splice(i,1);
 
       const index=waitingBubbles.findIndex(
@@ -1834,33 +1412,23 @@ function drawBubblePopAnimations(){
   }
 }
 
-// COLLECTIVE VERSION BUBBLES
+// Collective version history
 
 function getVersionId(snapshot){
-  if(snapshot?.id!==undefined){
-    return String(snapshot.id);
-  }
-
-  if(snapshot?.version!==undefined){
-    return("version-"+snapshot.version);
-  }
-
+  if(snapshot?.id!==undefined){return String(snapshot.id);}
+  if(snapshot?.version!==undefined){return("version-"+snapshot.version);}
   return null;
 }
 
 function syncVersionBubbles(){
-  if(activeMode!=="group"||!window.shareConnected){
-    return;
-  }
+  if(activeMode!=="group"||!window.shareConnected){return;}
 
   const data=getSharedData();
 
   for(const snapshot of data.versions){
     const id=getVersionId(snapshot);
 
-    if(!id||seenVersionIds.has(id)){
-      continue;
-    }
+    if(!id||seenVersionIds.has(id)){continue;}
 
     seenVersionIds.add(id);
     versionBubbles.push(makeVersionBubble(snapshot,id));
@@ -1868,14 +1436,10 @@ function syncVersionBubbles(){
 }
 
 function makeVersionBubble(snapshot,id){
-  const size=random(
-    VERSION_BUBBLE_MIN_SIZE,
-    VERSION_BUBBLE_MAX_SIZE
-  );
+  const size=random(VERSION_BUBBLE_MIN_SIZE,VERSION_BUBBLE_MAX_SIZE);
 
-  return {
-    id,
-    snapshot,
+  return{
+    id,snapshot,
     x:random(size/2+12,width-size/2-12),
     y:height+random(30,100),
     size,
@@ -1890,7 +1454,6 @@ function makeVersionBubble(snapshot,id){
 
 function updateVersionBubbles(){
   for(let i=versionBubbles.length-1;i>=0;i--){
-
     const b=versionBubbles[i];
 
     b.y-=b.speed;
@@ -1898,16 +1461,12 @@ function updateVersionBubbles(){
     b.rotation+=b.rotationSpeed;
     b.x=constrain(b.x,b.size/2,width-b.size/2);
 
-    if(b.y<-b.size){
-      versionBubbles.splice(i,1);
-    }
+    if(b.y<-b.size){versionBubbles.splice(i,1);}
   }
 }
 
 function drawVersionBubbles(){
-  for(const b of versionBubbles){
-    drawVersionBubble(b);
-  }
+  for(const b of versionBubbles){drawVersionBubble(b);}
 }
 
 function drawRainbowRing(x,y,size,alpha,weight){
@@ -1934,8 +1493,7 @@ function drawVersionBubble(b){
   const drawingDiameter=b.size*0.66;
 
   const previewArea={
-    x:b.x,
-    y:b.y,
+    x:b.x,y:b.y,
     radius:drawingDiameter/2,
     diameter:drawingDiameter,
     baseDiameter:drawingDiameter
@@ -1970,30 +1528,19 @@ function drawVersionBubble(b){
   circle(b.x,b.y,drawingDiameter);
 }
 
-// COLLECTIVE VERSION PREVIEW
-
 function openVersionPreview(bubble){
-  if(!bubble||activeVersionPreview||tiltTutorialOpen){
-    return;
-  }
-
-  if(collectiveClaimId&&!drawingMode){
-    releaseCollectiveDrawingLock();
-  }
+  if(!bubble||activeVersionPreview||tiltTutorialOpen){return;}
 
   const index=versionBubbles.indexOf(bubble);
 
-  if(index!==-1){
-    versionBubbles.splice(index,1);
-  }
+  if(index!==-1){versionBubbles.splice(index,1);}
 
   const blurredBackground=get();
   blurredBackground.filter(BLUR,2);
 
   activeVersionPreview={
     snapshot:bubble.snapshot,
-    x:bubble.x,
-    y:bubble.y,
+    x:bubble.x,y:bubble.y,
     startSize:bubble.size,
     startTime:millis(),
     background:blurredBackground,
@@ -2018,41 +1565,19 @@ function drawVersionPreview(){
   rect(0,0,width,height);
 
   const maximumSize=min(width-64,height*0.42,330);
-
-  const expandProgress=constrain(
-    elapsed/VERSION_PREVIEW_EXPAND_TIME,
-    0,
-    1
-  );
-
+  const expandProgress=constrain(elapsed/VERSION_PREVIEW_EXPAND_TIME,0,1);
   const easedExpansion=1-pow(1-expandProgress,3);
 
-  let previewSize=lerp(
-    preview.startSize,
-    maximumSize,
-    easedExpansion
-  );
+  let previewSize=lerp(preview.startSize,maximumSize,easedExpansion);
 
-  const previewX=constrain(
-    preview.x,
-    previewSize/2+12,
-    width-previewSize/2-12
-  );
-
-  const previewY=constrain(
-    preview.y,
-    previewSize/2+65,
-    height-previewSize/2-65
-  );
+  const previewX=constrain(preview.x,previewSize/2+12,width-previewSize/2-12);
+  const previewY=constrain(preview.y,previewSize/2+65,height-previewSize/2-65);
 
   let alpha=255;
 
   if(preview.popping){
-
     const progress=constrain(
-      (millis()-preview.popStartTime)/VERSION_PREVIEW_POP_TIME,
-      0,
-      1
+      (millis()-preview.popStartTime)/VERSION_PREVIEW_POP_TIME,0,1
     );
 
     previewSize*=1-progress;
@@ -2071,8 +1596,7 @@ function drawVersionPreview(){
   const drawingDiameter=previewSize*0.82;
 
   const previewArea={
-    x:previewX,
-    y:previewY,
+    x:previewX,y:previewY,
     radius:drawingDiameter/2,
     diameter:drawingDiameter,
     baseDiameter:drawingDiameter
@@ -2101,15 +1625,11 @@ function drawVersionPreview(){
   circle(previewX,previewY,drawingDiameter);
 
   if(expandProgress>=0.92&&!preview.popping){
-
     const labelAlpha=map(expandProgress,0.92,1,0,255);
 
     drawCurvedVersionLabel(
       "VERSION "+snapshot.version,
-      previewX,
-      previewY,
-      previewSize*0.57,
-      labelAlpha
+      previewX,previewY,previewSize*0.57,labelAlpha
     );
 
     noStroke();
@@ -2119,15 +1639,13 @@ function drawVersionPreview(){
 
     text(
       window.sensorsEnabled?"SHAKE TO POP":"TAP TO POP",
-      previewX,
-      previewY+previewSize/2+30
+      previewX,previewY+previewSize/2+30
     );
   }
 }
 
 function drawCurvedVersionLabel(label,x,y,radius,alpha){
   push();
-
   textFont("Arial");
   textSize(13);
   textStyle(BOLD);
@@ -2137,22 +1655,14 @@ function drawCurvedVersionLabel(label,x,y,radius,alpha){
 
   const totalWidth=textWidth(label);
   const angleSpan=min(125,(totalWidth/radius)*57.2958);
-
   let currentWidth=0;
 
   for(let i=0;i<label.length;i++){
-
     const character=label[i];
     const characterWidth=textWidth(character);
     const characterCenter=currentWidth+characterWidth/2;
 
-    const angle=map(
-      characterCenter,
-      0,
-      totalWidth,
-      -90-angleSpan/2,
-      -90+angleSpan/2
-    );
+    const angle=map(characterCenter,0,totalWidth,-90-angleSpan/2,-90+angleSpan/2);
 
     push();
     translate(x+cos(angle)*radius,y+sin(angle)*radius);
@@ -2190,9 +1700,7 @@ function createVersionPreviewDroplets(x,y,size){
 
 function drawVersionPreviewPop(preview){
   const progress=constrain(
-    (millis()-preview.popStartTime)/VERSION_PREVIEW_POP_TIME,
-    0,
-    1
+    (millis()-preview.popStartTime)/VERSION_PREVIEW_POP_TIME,0,1
   );
 
   const eased=1-pow(1-progress,3);
@@ -2201,16 +1709,10 @@ function drawVersionPreviewPop(preview){
   const baseSize=preview.startSize;
 
   for(let i=0;i<14;i++){
-
     const angle=i*(360/14)+sin(i*41)*12;
     const delay=(i%4)*0.035;
 
-    const splashProgress=constrain(
-      (progress-delay)/(1-delay),
-      0,
-      1
-    );
-
+    const splashProgress=constrain((progress-delay)/(1-delay),0,1);
     const splashEased=1-pow(1-splashProgress,2.5);
     const distance=baseSize*(0.12+splashEased*0.48);
     const streakLength=baseSize*(0.06+splashEased*0.12);
@@ -2227,15 +1729,11 @@ function drawVersionPreviewPop(preview){
   }
 
   const splashColours=[
-    [0,220,255],
-    [170,80,255],
-    [255,80,180],
-    [100,255,190],
-    [255,230,100]
+    [0,220,255],[170,80,255],[255,80,180],
+    [100,255,190],[255,230,100]
   ];
 
   for(let i=0;i<splashColours.length;i++){
-
     const angle=i*72+18;
     const splashProgress=constrain(progress-i*0.045,0,1);
     const splashEased=1-pow(1-splashProgress,2.5);
@@ -2265,7 +1763,6 @@ function drawVersionPreviewPop(preview){
   circle(centerX,centerY,baseSize*0.2*eased);
 
   for(const d of preview.droplets){
-
     d.x+=d.vx;
     d.y+=d.vy;
     d.vy+=0.025;
@@ -2287,42 +1784,24 @@ function drawVersionPreviewPop(preview){
 }
 
 function popVersionPreview(){
-  if(!activeVersionPreview||activeVersionPreview.popping){
-    return;
-  }
+  if(!activeVersionPreview||activeVersionPreview.popping){return;}
 
   const preview=activeVersionPreview;
 
-  if(millis()-preview.startTime<VERSION_PREVIEW_EXPAND_TIME){
-    return;
-  }
-
-  if(millis()-lastVersionShake<VERSION_PREVIEW_SHAKE_COOLDOWN){
-    return;
-  }
+  if(millis()-preview.startTime<VERSION_PREVIEW_EXPAND_TIME){return;}
+  if(millis()-lastVersionShake<VERSION_PREVIEW_SHAKE_COOLDOWN){return;}
 
   lastVersionShake=millis();
-
   preview.popping=true;
   preview.popStartTime=millis();
 
   preview.droplets=createVersionPreviewDroplets(
-    preview.x,
-    preview.y,
-    preview.startSize
+    preview.x,preview.y,preview.startSize
   );
 }
 
-// SHAKE EVENT
-
 function deviceShaken(){
-
-  // Do not trigger background interactions
-  // while the tutorial is covering the interface.
-
-  if(tiltTutorialOpen){
-    return;
-  }
+  if(tiltTutorialOpen){return;}
 
   if(activeMode==="group"&&activeVersionPreview){
     popVersionPreview();
@@ -2330,10 +1809,8 @@ function deviceShaken(){
   }
 
   if(
-    activeMode==="worldwide"&&
-    worldwidePage==="response"&&
-    !drawingMode&&
-    window.shareConnected
+    activeMode==="worldwide"&&worldwidePage==="response"&&
+    !drawingMode&&window.shareConnected
   ){
     if(millis()-anonymousRevealTime<450){return;}
     if(millis()-anonymousLastShake<850){return;}
@@ -2341,189 +1818,662 @@ function deviceShaken(){
     anonymousLastShake=millis();
     beginIndependentResponse();
   }
+}// COLLECTIVE PRESENCE AND HOST-COORDINATED TURNS
+
+// Each phone publishes its own mode and requests.
+// Only the Share host advances the queue and commits
+// finished Collective contributions.
+
+function publishCollectivePresence(){
+  if(!window.me){return;}
+
+  window.me.bpMode=activeMode;
+  window.me.bpEntry=activeMode==="group"?bpEntry:null;
+  window.me.bpJoinedAt=bpJoinedAt;
+  window.me.bpRequest=bpPending;
 }
 
-// COLLECTIVE DRAWING LOCK
+function liveCollectivePresence(){
+  if(!window.shareConnected){return [];}
 
-function getCollectiveDrawingLock(){
+  const others=Array.isArray(window.guests)?window.guests:[];
 
-  const lock=getGroupState()?.drawingLock;
+  const records=[window.me,...others].filter(
+    p=>p?.bpMode==="group"&&
+    typeof p.bpEntry==="string"&&p.bpEntry
+  );
 
-  return lock?.owner&&Number(lock.expiresAt)>Date.now()?
-    lock:
-    null;
+  const unique=new Map(records.map(p=>[p.bpEntry,p]));
+
+  return [...unique.values()].sort(
+    (a,b)=>
+      (Number(a.bpJoinedAt)||0)-(Number(b.bpJoinedAt)||0)||
+      a.bpEntry.localeCompare(b.bpEntry)
+  );
 }
 
-function ownsCollectiveDrawingLock(){
-
-  return !!collectiveClaimId&&
-    getCollectiveDrawingLock()?.owner===collectiveClaimId;
+function getTurnSystem(){
+  return getGroupState()?.turnSystem||null;
 }
 
-function releaseCollectiveDrawingLock(){
-
-  const group=getGroupState();
-
-  if(
-    window.shareConnected&&
-    collectiveClaimId&&
-    group?.drawingLock?.owner===collectiveClaimId
-  ){
-    group.drawingLock=null;
-  }
-
-  collectiveClaimId=null;
-  collectiveClaimAt=0;
-  collectiveLastRenewal=0;
+function freshTurnSystem(){
+  return{
+    session:worldwideId(),
+    phase:"lobby",
+    roster:[],
+    nextNumber:1,
+    current:null,
+    turnId:null,
+    deadline:0,
+    notice:null,
+    emptySince:0
+  };
 }
 
-function updateCollectiveDrawingLock(){
+function nextCollectivePlayer(q){
+  return q.roster.find(p=>!p.done&&!p.missingSince)||null;
+}
 
-  if(!window.shareConnected||!collectiveClaimId){
+function beginCollectiveReady(q,p,now){
+  if(!p){
+    q.phase="complete";
+    q.current=null;
+    q.turnId=null;
+    q.deadline=0;
     return;
   }
 
-  if(!ownsCollectiveDrawingLock()){
+  q.phase="ready";
+  q.current=p.id;
+  q.turnId=worldwideId();
+  q.deadline=now+TURN_WAIT_MS;
+  q.notice=null;
+}
 
-    releaseCollectiveDrawingLock();
+function requestFor(p,q,type){
+  const r=p?.bpRequest;
 
-    if(drawingMode){
+  return r?.type===type&&
+    r.session===q.session&&
+    (type==="volunteer"||r.turnId===q.turnId)?
+    r:null;
+}
 
-      drawingMode=false;
-      eraserMode=false;
-      localStrokes=[];
-      currentStroke=null;
+// Complete exactly one turn and create the transition message.
 
-      brushAdjustmentActive=false;
-      brushPermissionPending=false;
+function completeCollectiveTurn(q,group,kind,marks,now){
+  const player=q.roster.find(p=>p.id===q.current);
 
-      closeTiltTutorial();
+  if(player){player.done=true;}
+
+  const turn=(Number(group.turnCount)||0)+1;
+
+  if(kind==="finished"&&Array.isArray(marks)&&marks.length){
+
+    const version=(Number(group.version)||0)+1;
+    const strokes=cloneData(group.strokes||[]).concat(cloneData(marks));
+
+    group.strokes=strokes;
+    group.version=version;
+    group.lastAction="edited";
+
+    group.versions=cloneData(group.versions||[]).concat([
+      {
+        id:q.turnId,
+        version,
+        turn,
+        zoomLevel:Number(group.zoomLevel)||MAX_ZOOM,
+        strokes:cloneData(strokes)
+      }
+    ]);
+
+  }else{
+
+    group.lastAction="passed";
+
+    if(kind==="finished"){kind="passed";}
+  }
+
+  group.turnCount=turn;
+  group.drawingLock=null;
+
+  q.phase="transition";
+
+  q.notice={
+    turn,
+    kind,
+    until:now+TURN_NOTICE_MS
+  };
+
+  q.deadline=0;
+  q.current=null;
+}
+
+// HOST UPDATE LOOP
+// This runs in every application mode, but only the
+// automatically assigned Share host writes queue changes.
+
+function tickCollectiveHost(){
+  const now=Date.now();
+
+  if(!window.shareConnected||!window.shareIsHost){
+    bpWasHost=false;
+    return;
+  }
+
+  if(!bpWasHost){
+    bpWasHost=true;
+    bpHostSince=now;
+    bpNextTick=0;
+  }
+
+  if(now-bpHostSince<HOST_SETTLE_MS||now<bpNextTick){
+    return;
+  }
+
+  bpNextTick=now+100;
+
+  const group=getGroupState();
+
+  if(!group){return;}
+
+  const live=liveCollectivePresence();
+  const map=new Map(live.map(p=>[p.bpEntry,p]));
+  const signature=live.map(p=>p.bpEntry).join("|");
+
+  if(signature!==bpLastPresenceSignature){
+    bpLastPresenceSignature=signature;
+    bpPresenceChangedAt=now;
+  }
+
+  let q=getTurnSystem()?cloneData(getTurnSystem()):freshTurnSystem();
+
+  const original=JSON.stringify(q);
+
+  // Allow presence updates to settle after someone joins,
+  // disconnects or becomes the new Share host.
+
+  if(now-bpPresenceChangedAt<HOST_SETTLE_MS){
+    return;
+  }
+
+  // Track temporarily absent participants.
+
+  for(const p of q.roster){
+
+    if(map.has(p.id)){
+      p.missingSince=0;
+    }else if(!p.missingSince){
+      p.missingSince=now;
+    }
+  }
+
+  // If the previous group has completely left, prepare
+  // a new lobby without clearing the Anonymous collection.
+
+  const allOldGone=
+    q.roster.length>0&&
+    q.roster.every(
+      p=>!map.has(p.id)&&now-p.missingSince>=PRESENCE_GRACE_MS
+    );
+
+  if(allOldGone){
+
+    q=freshTurnSystem();
+    group.drawingLock=null;
+
+  }else if(
+    q.roster.length&&
+    q.roster.every(p=>!map.has(p.id))
+  ){
+
+    // Wait for the reconnection grace period before
+    // mixing a new group into an old session.
+
+    if(JSON.stringify(q)!==original){
+      group.turnSystem=q;
     }
 
     return;
   }
 
-  const now=Date.now();
+  // Remove participants whose grace period has expired.
+
+  const expired=q.roster.filter(
+    p=>p.missingSince&&now-p.missingSince>=PRESENCE_GRACE_MS
+  );
 
   if(
-    !drawingMode&&
-    now-collectiveClaimAt>=COLLECTIVE_LOCK_CONFIRM_MS
+    (q.phase==="ready"||q.phase==="drawing")&&
+    expired.some(p=>p.id===q.current)
   ){
-    drawingMode=true;
-    eraserMode=false;
-    localStrokes=[];
-    currentStroke=null;
+    completeCollectiveTurn(q,group,"left",null,now);
   }
 
-  if(
-    now-collectiveLastRenewal>=
-    COLLECTIVE_LOCK_REFRESH_MS
-  ){
+  q.roster=q.roster.filter(
+    p=>!expired.some(e=>e.id===p.id)
+  );
 
-    const group=getGroupState();
+  // Register new arrivals at the end of the queue.
 
-    if(!group){return;}
+  for(const person of live){
 
-    group.drawingLock={
-      owner:collectiveClaimId,
-      expiresAt:now+COLLECTIVE_LOCK_MS
-    };
+    if(!q.roster.some(p=>p.id===person.bpEntry)){
 
-    collectiveLastRenewal=now;
+      q.roster.push({
+        id:person.bpEntry,
+        number:q.phase==="lobby"?0:q.nextNumber++,
+        done:false,
+        missingSince:0
+      });
+    }
+  }
+
+  // LOBBY: wait for a volunteer.
+
+  if(q.phase==="lobby"){
+
+    const volunteers=q.roster.filter(
+      p=>requestFor(map.get(p.id),q,"volunteer")
+    );
+
+    if(volunteers.length){
+
+      // Resolve simultaneous volunteers consistently.
+
+      volunteers.sort(
+        (a,b)=>
+          Number(map.get(a.id).bpRequest.at)-
+          Number(map.get(b.id).bpRequest.at)||
+          a.id.localeCompare(b.id)
+      );
+
+      const first=volunteers[0];
+
+      q.roster=[
+        first,
+        ...q.roster.filter(p=>p.id!==first.id)
+      ];
+
+      q.roster.forEach((p,i)=>{
+        p.number=i+1;
+        p.done=false;
+      });
+
+      q.nextNumber=q.roster.length+1;
+
+      // A completely new group begins a fresh drawing
+      // when someone volunteers. Anonymous is untouched.
+
+      group.strokes=[];
+      group.versions=[];
+      group.version=0;
+      group.turnCount=0;
+      group.lastAction="created";
+      group.drawingLock=null;
+
+      beginCollectiveReady(q,first,now);
+    }
+
+  // READY: the assigned participant has 30 seconds
+  // to begin drawing or pass.
+
+  }else if(q.phase==="ready"){
+
+    const p=map.get(q.current);
+
+    if(p&&requestFor(p,q,"pass")){
+
+      completeCollectiveTurn(q,group,"passed",null,now);
+
+    }else if(
+      p&&requestFor(p,q,"start")&&now<=q.deadline+250
+    ){
+
+      q.phase="drawing";
+      q.deadline=0;
+
+      group.drawingLock={
+        owner:q.current,
+        turnId:q.turnId
+      };
+
+    }else if(now>=q.deadline){
+
+      completeCollectiveTurn(q,group,"timeout",null,now);
+    }
+
+  // DRAWING: there is no time limit.
+
+  }else if(q.phase==="drawing"){
+
+    const r=requestFor(map.get(q.current),q,"finish");
+
+    if(r){
+      completeCollectiveTurn(q,group,"finished",r.marks,now);
+    }
+
+  // TRANSITION: show a timed completion notice,
+  // then activate the next available participant.
+
+  }else if(q.phase==="transition"&&now>=q.notice.until){
+
+    const next=nextCollectivePlayer(q);
+
+    if(next){
+
+      beginCollectiveReady(q,next,now);
+
+    }else if(!q.roster.some(p=>!p.done&&p.missingSince)){
+
+      // No automatic repeating turns.
+      // The voting system will be added in Build 1.6.
+
+      beginCollectiveReady(q,null,now);
+    }
+  }
+
+  // Only write queue state when something changes.
+
+  if(!getTurnSystem()||JSON.stringify(q)!==original){
+    group.turnSystem=q;
   }
 }
 
-// COLLECTIVE DRAWING-IN-PROGRESS NOTIFICATION
+// Local permission checks
 
-function drawCollectiveDrawingNotice(){
+function canStartCollectiveTurn(){
+  const q=getTurnSystem();
 
-  const lock=getCollectiveDrawingLock();
+  return !!window.shareConnected&&
+    q?.phase==="ready"&&
+    q.current===bpEntry&&
+    !bpPending;
+}
+
+function ownsCollectiveDrawingLock(){
+  const q=getTurnSystem();
+
+  return !!window.shareConnected&&
+    activeMode==="group"&&
+    q?.phase==="drawing"&&
+    q.current===bpEntry&&
+    q.turnId===bpActiveTurn;
+}
+
+// Publish a request through the participant's own me data.
+// The request remains available until accepted or outdated.
+
+function requestCollectiveAction(type,marks){
+  const q=getTurnSystem();
 
   if(
-    !lock||
-    lock.owner===collectiveClaimId||
-    drawingMode||
-    activeVersionPreview
+    !q||!window.shareConnected||!bpEntry||bpPending||
+    !q.roster.some(p=>p.id===bpEntry)
   ){
     return;
   }
 
-  const label="someone is drawing right now";
+  if(type==="volunteer"&&q.phase!=="lobby"){
+    return;
+  }
+
+  bpPending={
+    id:worldwideId(),
+    type,
+    session:q.session,
+    turnId:q.turnId,
+    at:Date.now()
+  };
+
+  if(type==="finish"){
+    bpPending.marks=cloneData(marks);
+  }
+
+  publishCollectivePresence();
+}
+
+function clearCollectiveRequest(){
+  bpPending=null;
+  publishCollectivePresence();
+}
+
+function resetCollectiveLocalDrawing(){
+  drawingMode=false;
+  eraserMode=false;
+  localStrokes=[];
+  currentStroke=null;
+  brushAdjustmentActive=false;
+  brushPermissionPending=false;
+  bpActiveTurn=null;
+  closeTiltTutorial();
+}
+
+// Synchronize the local drawing interface with
+// the host-confirmed turn state.
+
+function updateCollectiveDrawingLock(){
+  if(!window.shareConnected){return;}
+
+  const q=getTurnSystem();
+
+  if(!q){return;}
+
+  if(q.session!==bpSeenSession){
+
+    bpSeenSession=q.session;
+    seenVersionIds.clear();
+    versionBubbles=[];
+    activeVersionPreview=null;
+
+    if(drawingMode){
+      resetCollectiveLocalDrawing();
+    }
+  }
+
+  if(
+    bpPending&&(
+      bpPending.session!==q.session||
+      (
+        bpPending.type==="volunteer"?
+          q.phase!=="lobby":
+          bpPending.turnId!==q.turnId||
+          q.phase==="transition"||
+          q.phase==="complete"||
+          (bpPending.type==="start"&&q.phase==="drawing")
+      )
+    )
+  ){
+    clearCollectiveRequest();
+  }
+
+  const mine=q.phase==="drawing"&&q.current===bpEntry;
+
+  if(mine&&!drawingMode){
+
+    bpActiveTurn=q.turnId;
+    drawingMode=true;
+    eraserMode=false;
+    localStrokes=[];
+    currentStroke=null;
+    activeVersionPreview=null;
+
+  }else if(
+    drawingMode&&(!mine||q.turnId!==bpActiveTurn)
+  ){
+
+    resetCollectiveLocalDrawing();
+  }
+
+  // Prevent version bubbles from an old drawing
+  // carrying forward into a new blank drawing.
+
+  if(q.phase==="ready"&&Number(getGroupState()?.version)===0){
+    seenVersionIds.clear();
+    versionBubbles=[];
+  }
+}
+
+// Turn controls
+
+function startTurn(){
+  if(!tiltTutorialOpen&&canStartCollectiveTurn()){
+    requestCollectiveAction("start");
+  }
+}
+
+function passTurn(){
+  if(!tiltTutorialOpen&&canStartCollectiveTurn()){
+    requestCollectiveAction("pass");
+  }
+}
+
+function finishTurn(){
+  if(
+    tiltTutorialOpen||
+    !ownsCollectiveDrawingLock()||
+    bpPending
+  ){
+    return;
+  }
+
+  mouseReleased();
+
+  requestCollectiveAction("finish",localStrokes);
+}
+
+// Collective notifications
+
+function drawCollectiveDrawingNotice(){
+  const q=getTurnSystem();
+
+  let lines=[];
+
+  if(!window.shareConnected||!q){
+
+    lines=["Connecting to the group..."];
+
+  }else if(q.phase==="lobby"){
+
+    lines=["who wants to start?"];
+
+  }else if(q.phase==="ready"&&q.current===bpEntry){
+
+    const seconds=Math.max(
+      0,Math.ceil((q.deadline-Date.now())/1000)
+    );
+
+    lines=[
+      "it's your turn!",
+      "press MY TURN to begin",
+      seconds+" seconds remaining"
+    ];
+
+  }else if(q.phase==="drawing"&&q.current!==bpEntry){
+
+    lines=["someone is drawing right now"];
+
+  }else if(q.phase==="transition"){
+
+    const n=nextCollectivePlayer(q);
+    const notice=q.notice;
+
+    lines=[
+      "turn "+notice.turn+
+      (
+        notice.kind==="finished"?" is done!":
+        notice.kind==="timeout"?" timed out":
+        notice.kind==="left"?" ended — player left":
+        " was passed"
+      )
+    ];
+
+    if(n){
+      lines.push("player "+n.number+" is up next");
+    }
+
+  }else if(q.phase==="complete"){
+
+    lines=["drawing is finished!"];
+  }
+
+  if(!lines.length||activeVersionPreview){
+    return;
+  }
 
   push();
 
   rectMode(CENTER);
   textAlign(CENTER,CENTER);
-  textSize(15);
+  textSize(14);
 
   noStroke();
-  fill(0,215);
+  fill(0,220);
 
-  const noticeWidth=min(
+  const w=min(
     width-24,
-    textWidth(label)+30
+    max(...lines.map(t=>textWidth(t)))+28
   );
 
   rect(
     canvasArea.x,
     canvasArea.y,
-    noticeWidth,
-    40,
+    w,
+    lines.length*22+18,
     10
   );
 
   fill(WHITE);
 
-  text(
-    label,
-    canvasArea.x,
-    canvasArea.y
-  );
+  lines.forEach((t,i)=>{
+    text(
+      t,
+      canvasArea.x,
+      canvasArea.y+(i-(lines.length-1)/2)*22
+    );
+  });
 
   pop();
 }
 
-// COLLECTIVE FOOTER
+// Collective footer
 
 function drawFooter(){
+  const q=getTurnSystem();
 
-  const busy=
-    !drawingMode&&
-    (
-      !!getCollectiveDrawingLock()||
-      !!collectiveClaimId
-    );
+  const registered=q?.roster?.some(p=>p.id===bpEntry);
 
-  const unavailable=
-    !window.shareConnected||
-    (drawingMode&&!ownsCollectiveDrawingLock());
+  const lobby=
+    window.shareConnected&&
+    q?.phase==="lobby"&&
+    registered&&
+    !bpPending;
 
-  if(busy||unavailable){
+  if(lobby){
 
-    drawDisabledCollectiveButton(
-      leftButton,
-      drawingMode?
-        "DRAWING":
-        collectiveClaimId?
-          "STARTING...":
-          "MY TURN"
-    );
+    drawButton(leftButton,"I'LL START");
+    drawDisabledCollectiveButton(rightButton,"PASS");
 
-    drawDisabledCollectiveButton(
-      rightButton,
-      drawingMode?"FINISH":"PASS"
-    );
+  }else if(
+    drawingMode&&ownsCollectiveDrawingLock()&&!bpPending
+  ){
+
+    drawDisabledCollectiveButton(leftButton,"DRAWING");
+    drawButton(rightButton,"FINISH");
+
+  }else if(canStartCollectiveTurn()){
+
+    drawButton(leftButton,"MY TURN");
+    drawButton(rightButton,"PASS");
 
   }else{
 
-    drawButton(
-      leftButton,
-      drawingMode?"DRAWING":"MY TURN"
+    drawDisabledCollectiveButton(
+      leftButton,bpPending?"PLEASE WAIT...":"MY TURN"
     );
 
-    drawButton(
-      rightButton,
-      drawingMode?"FINISH":"PASS"
+    drawDisabledCollectiveButton(
+      rightButton,drawingMode?"FINISH":"PASS"
     );
   }
 
@@ -2539,148 +2489,27 @@ function drawFooter(){
           "Erasing your own strokes. Tap ER to draw again.":
           "Add to the drawing, then finish your turn."
       ):
-      "Tap the floating bubbles while you wait.",
-    width/2,
-    height-22
+      q?.phase==="complete"?
+        "Enjoy the artwork you made together.":
+        "Tap the floating bubbles while you wait.",
+    width/2,height-22
   );
-}
-
-// COLLECTIVE TURN MANAGEMENT
-
-function startTurn(){
-
-  if(
-    tiltTutorialOpen||
-    !window.shareConnected||
-    drawingMode||
-    collectiveClaimId||
-    getCollectiveDrawingLock()
-  ){
-    return;
-  }
-
-  const group=getGroupState();
-
-  if(!group){
-    return;
-  }
-
-  const now=Date.now();
-
-  collectiveClaimId=worldwideId();
-  collectiveClaimAt=now;
-  collectiveLastRenewal=now;
-
-  group.drawingLock={
-    owner:collectiveClaimId,
-    expiresAt:now+COLLECTIVE_LOCK_MS
-  };
-}
-
-function finishTurn(){
-
-  if(
-    tiltTutorialOpen||
-    !window.shareConnected||
-    !drawingMode||
-    !ownsCollectiveDrawingLock()
-  ){
-    return;
-  }
-
-  const group=getGroupState();
-
-  if(!group){
-    return;
-  }
-
-  mouseReleased();
-
-  const data=getSharedData();
-
-  if(localStrokes.length>0){
-
-    const nextVersion=data.version+1;
-    const nextTurn=data.turnCount+1;
-
-    const completedStrokes=
-      data.strokes.concat(localStrokes);
-
-    group.strokes=completedStrokes;
-    group.version=nextVersion;
-    group.lastAction="edited";
-
-    const snapshot={
-      id:"version-"+nextVersion+"-turn-"+nextTurn,
-      version:nextVersion,
-      turn:nextTurn,
-      zoomLevel:Number(group.zoomLevel)||MAX_ZOOM,
-      strokes:cloneData(completedStrokes)
-    };
-
-    group.versions=data.versions.concat([snapshot]);
-
-  }else{
-
-    group.lastAction="passed";
-  }
-
-  group.turnCount=data.turnCount+1;
-
-  releaseCollectiveDrawingLock();
-
-  drawingMode=false;
-  eraserMode=false;
-  localStrokes=[];
-  currentStroke=null;
-  brushAdjustmentActive=false;
-  brushPermissionPending=false;
-
-  closeTiltTutorial();
-}
-
-function passTurn(){
-
-  if(
-    tiltTutorialOpen||
-    !window.shareConnected||
-    drawingMode||
-    collectiveClaimId||
-    getCollectiveDrawingLock()
-  ){
-    return;
-  }
-
-  const group=getGroupState();
-
-  if(!group){
-    return;
-  }
-
-  group.lastAction="passed";
-  group.turnCount=(Number(group.turnCount)||0)+1;
 }
 
 // ANONYMOUS COLLECTION HELPERS
 
 function worldwideId(){
-
-  if(
-    globalThis.crypto&&
-    typeof globalThis.crypto.randomUUID==="function"
-  ){
+  if(globalThis.crypto&&typeof globalThis.crypto.randomUUID==="function"){
     return globalThis.crypto.randomUUID();
   }
 
   return(
-    Date.now().toString(36)+
-    "-"+
+    Date.now().toString(36)+"-"+
     Math.random().toString(36).slice(2)
   );
 }
 
 function worldwideArtworks(){
-
   const state=getWorldwideState();
 
   if(!Array.isArray(state?.artworks)){
@@ -2694,7 +2523,6 @@ function worldwideArtworks(){
   const unique=new Map();
 
   for(const artwork of valid){
-
     const previous=unique.get(artwork.id);
 
     if(!previous||Number(artwork.version)>=Number(previous.version)){
@@ -2712,28 +2540,21 @@ function worldwidePrompts(){
 }
 
 function worldwideArtwork(id){
-
   if(!id){return null;}
 
-  return(
-    worldwideArtworks().find(artwork=>artwork.id===id)||
-    null
-  );
+  return worldwideArtworks().find(artwork=>artwork.id===id)||null;
 }
 
 function worldwidePick(items){
-
   if(!items.length){return null;}
 
   return items[Math.floor(Math.random()*items.length)];
 }
 
 function anonymousShuffle(items){
-
   const shuffled=items.slice();
 
   for(let i=shuffled.length-1;i>0;i--){
-
     const j=Math.floor(Math.random()*(i+1));
     const temporary=shuffled[i];
 
@@ -2745,7 +2566,6 @@ function anonymousShuffle(items){
 }
 
 function isPromptResponse(artwork){
-
   if(!artwork){return false;}
 
   if(
@@ -2759,14 +2579,12 @@ function isPromptResponse(artwork){
 }
 
 function getArtworkPrompt(artwork){
-
   if(!artwork){return"";}
 
-  return(artwork.prompt||"");
+  return artwork.prompt||"";
 }
 
 function synchronizeOriginalPrompts(){
-
   const state=getWorldwideState();
 
   if(!state){return;}
@@ -2775,19 +2593,16 @@ function synchronizeOriginalPrompts(){
     (text,index)=>({id:"seed-prompt-"+index,text})
   );
 
-  const existing=Array.isArray(state.prompts)?
-    state.prompts:
-    [];
+  const existing=Array.isArray(state.prompts)?state.prompts:[];
 
   if(JSON.stringify(existing)!==JSON.stringify(prompts)){
     state.prompts=prompts;
   }
 }
 
-// IMPORT STARTING ARTWORKS
+// Import existing seed artwork files.
 
 async function prepareWorldwide(){
-
   if(!window.shareConnected||!ensureSharedStructure()){
     return false;
   }
@@ -2820,16 +2635,11 @@ async function prepareWorldwide(){
 
         const expectedId="starting-artwork-"+(index+1);
 
-        if(worldwideArtwork(expectedId)){
-          return;
-        }
+        if(worldwideArtwork(expectedId)){return;}
 
         try{
 
-          const response=await fetch(
-            "./"+filename,
-            {cache:"no-cache"}
-          );
+          const response=await fetch("./"+filename,{cache:"no-cache"});
 
           if(!response.ok){
             throw new Error("HTTP "+response.status);
@@ -2846,15 +2656,12 @@ async function prepareWorldwide(){
           }
 
           importedArtworks.push(data.artwork);
-
           console.log("Loaded:",filename);
 
         }catch(error){
 
           console.warn(
-            "Starting artwork unavailable:",
-            filename,
-            error
+            "Starting artwork unavailable:",filename,error
           );
         }
       })
@@ -2874,11 +2681,8 @@ async function prepareWorldwide(){
     for(const artwork of importedArtworks){
 
       if(!knownIds.has(artwork.id)){
-
         collection.push(cloneData(artwork));
-
         knownIds.add(artwork.id);
-
         changed=true;
       }
     }
@@ -2888,37 +2692,24 @@ async function prepareWorldwide(){
     }
 
     synchronizeOriginalPrompts();
-
     worldwideSeedsLoaded=true;
 
-    console.log(
-      "Anonymous collection:",
-      worldwideArtworks().length,
-      "artworks"
-    );
-
-    console.log(
-      "Artwork IDs:",
-      worldwideArtworks().map(artwork=>artwork.id)
-    );
+    console.log("Anonymous collection:",worldwideArtworks().length,"artworks");
+    console.log("Artwork IDs:",worldwideArtworks().map(artwork=>artwork.id));
 
     return true;
   })();
 
   try{
-
     return await worldwideSeedPending;
-
   }finally{
-
     worldwideSeedPending=null;
   }
 }
 
-// ANONYMOUS NAVIGATION
+// Anonymous navigation
 
 function resetAnonymousDrawing(){
-
   drawingMode=false;
   eraserMode=false;
   localStrokes=[];
@@ -2933,7 +2724,6 @@ function resetAnonymousDrawing(){
 }
 
 function anonymousDiscover(){
-
   resetAnonymousDrawing();
 
   worldwidePage="discover";
@@ -2950,7 +2740,6 @@ function anonymousDiscover(){
 }
 
 function worldwideOpenArtwork(id){
-
   const artwork=worldwideArtwork(id);
 
   if(!artwork){
@@ -2962,6 +2751,7 @@ function worldwideOpenArtwork(id){
   eraserMode=false;
   localStrokes=[];
   currentStroke=null;
+
   worldwideSelected=id;
   worldwideBase=null;
   worldwideTools.zoomLevel=Number(artwork.zoomLevel)||MAX_ZOOM;
@@ -2969,13 +2759,10 @@ function worldwideOpenArtwork(id){
   anonymousRevealTime=millis();
 
   if(isPromptResponse(artwork)){
-
     worldwidePage="response";
     worldwidePrompt=getArtworkPrompt(artwork);
     anonymousPurpose="prompt-response";
-
   }else{
-
     worldwidePage="view";
     worldwidePrompt="";
     anonymousPurpose="contribution";
@@ -2983,7 +2770,6 @@ function worldwideOpenArtwork(id){
 }
 
 function worldwideOpenPrompt(promptText){
-
   drawingMode=false;
   eraserMode=false;
   localStrokes=[];
@@ -2999,7 +2785,6 @@ function worldwideOpenPrompt(promptText){
 }
 
 function worldwideOpenFreeBubble(){
-
   drawingMode=false;
   eraserMode=false;
   localStrokes=[];
@@ -3014,17 +2799,13 @@ function worldwideOpenFreeBubble(){
   anonymousRevealTime=millis();
 }
 
-// ANONYMOUS HEADER
-
 function drawAnonymousHeader(subtitle){
-
   const state=getWorldwideState();
 
   noStroke();
   fill(WHITE);
   textAlign(LEFT,TOP);
   textSize(25);
-
   text("bubble pop",20,18);
 
   fill(MUTED);
@@ -3032,39 +2813,23 @@ function drawAnonymousHeader(subtitle){
   text(subtitle||"Anonymous",21,53);
 
   textSize(11);
-
-  text(
-    "Bubbles popped: "+(state?.bubblePopCount||0),
-    21,
-    83
-  );
+  text("Bubbles popped: "+(state?.bubblePopCount||0),21,83);
 
   drawSmallTextButton(worldwideBackButton,"MODES");
 
   fill(MUTED);
   textAlign(RIGHT,TOP);
   textSize(10);
-
-  text(
-    window.shareConnected?"CONNECTED":"CONNECTING...",
-    width-20,
-    25
-  );
+  text(window.shareConnected?"CONNECTED":"CONNECTING...",width-20,25);
 }
 
 function setAnonymousButtons(layout){
-
   if(layout==="single"){
-
     anonymousPrimaryButton={
-      x:18,
-      y:height-84,
-      w:width-36,
-      h:50
+      x:18,y:height-84,w:width-36,h:50
     };
 
     anonymousSecondaryButton=null;
-
     return;
   }
 
@@ -3072,22 +2837,14 @@ function setAnonymousButtons(layout){
   anonymousSecondaryButton={...rightButton};
 }
 
-// ANONYMOUS LOADING SCREEN
-
 function drawAnonymousLoading(){
-
   drawAnonymousHeader("Anonymous");
 
   noStroke();
   fill(MUTED);
   textAlign(CENTER,CENTER);
   textSize(14);
-
-  text(
-    worldwideMessage||"Preparing the collection...",
-    width/2,
-    height/2
-  );
+  text(worldwideMessage||"Preparing the collection...",width/2,height/2);
 
   if(!window.shareConnected||!getWorldwideState()){
     return;
@@ -3101,35 +2858,21 @@ function drawAnonymousLoading(){
   anonymousLastLoadAttempt=millis();
 
   prepareWorldwide()
-
     .then(ready=>{
-
-      if(
-        ready&&
-        activeMode==="worldwide"&&
-        worldwidePage==="loading"
-      ){
+      if(ready&&activeMode==="worldwide"&&worldwidePage==="loading"){
         anonymousDiscover();
       }
     })
-
     .catch(error=>{
-
       console.error("Collection loading failed:",error);
-
       worldwideMessage="Unable to load the collection. Retrying...";
     })
-
     .finally(()=>{
-
       anonymousLoading=false;
     });
 }
 
-// ANONYMOUS MEDIA COLLECTION
-
 function getAnonymousMedia(){
-
   const artworkMedia=worldwideArtworks().map(
     artwork=>({
       type:isPromptResponse(artwork)?"response":"artwork",
@@ -3151,15 +2894,12 @@ function getAnonymousMedia(){
 }
 
 function anonymousSignature(){
-
-  return JSON.stringify(
-    getAnonymousMedia().map(media=>media.key)
-  );
+  return JSON.stringify(getAnonymousMedia().map(media=>media.key));
 }
 
 function updateAnonymousMediaQueue(){
-
   const media=getAnonymousMedia();
+
   const currentKeys=new Set(media.map(item=>item.key));
 
   anonymousMediaQueue=anonymousMediaQueue.filter(
@@ -3171,9 +2911,7 @@ function updateAnonymousMediaQueue(){
   );
 
   if(newMedia.length){
-
-    anonymousMediaQueue=
-      anonymousShuffle(newMedia).concat(anonymousMediaQueue);
+    anonymousMediaQueue=anonymousShuffle(newMedia).concat(anonymousMediaQueue);
   }
 
   anonymousKnownMedia=currentKeys;
@@ -3181,7 +2919,6 @@ function updateAnonymousMediaQueue(){
 }
 
 function nextAnonymousMedia(ignoredBubble){
-
   updateAnonymousMediaQueue();
 
   const media=getAnonymousMedia();
@@ -3207,34 +2944,24 @@ function nextAnonymousMedia(ignoredBubble){
     );
 
     if(available.length){
-
       anonymousMediaQueue=anonymousShuffle(available);
       index=0;
     }
   }
 
   if(index!==-1){
-
     return anonymousMediaQueue.splice(index,1)[0];
   }
 
   if(!anonymousMediaQueue.length){
-
     anonymousMediaQueue=anonymousShuffle(media);
   }
 
   return anonymousMediaQueue.shift()||worldwidePick(media);
 }
 
-// CREATE ANONYMOUS FLOATING BUBBLE
-
 function makeAnonymousBubble(content,initialPosition){
-
-  const size=random(
-    ANONYMOUS_MIN_SIZE,
-    min(ANONYMOUS_MAX_SIZE,width*0.25)
-  );
-
+  const size=random(ANONYMOUS_MIN_SIZE,min(ANONYMOUS_MAX_SIZE,width*0.25));
   const radius=size/2;
   const top=155;
   const bottom=height-35;
@@ -3246,7 +2973,6 @@ function makeAnonymousBubble(content,initialPosition){
     height+random(5,75);
 
   if(initialPosition){
-
     for(let attempt=0;attempt<70;attempt++){
 
       const overlaps=anonymousBubbles.some(
@@ -3260,9 +2986,8 @@ function makeAnonymousBubble(content,initialPosition){
     }
   }
 
-  return {
-    ...content,
-    x,y,size,
+  return{
+    ...content,x,y,size,
     speed:random(ANONYMOUS_MIN_SPEED,ANONYMOUS_MAX_SPEED),
     drift:random(0.25,0.7),
     phase:random(360),
@@ -3270,39 +2995,27 @@ function makeAnonymousBubble(content,initialPosition){
     rotationSpeed:random(-0.35,0.35),
     alpha:random(155,225)
   };
-}
-
-function buildAnonymousBubbles(){
-
+}function buildAnonymousBubbles(){
   anonymousBubbles=[];
-
   updateAnonymousMediaQueue();
 
-  const mediaCount=
-    ANONYMOUS_BUBBLE_COUNT-ANONYMOUS_FREE_COUNT;
-
+  const mediaCount=ANONYMOUS_BUBBLE_COUNT-ANONYMOUS_FREE_COUNT;
   const media=getAnonymousMedia();
 
   if(media.length){
-
     for(let i=0;i<mediaCount;i++){
-
       const content=nextAnonymousMedia();
 
       if(!content){continue;}
 
-      anonymousBubbles.push(
-        makeAnonymousBubble(content,true)
-      );
+      anonymousBubbles.push(makeAnonymousBubble(content,true));
     }
   }
 
   for(let i=0;i<ANONYMOUS_FREE_COUNT;i++){
-
     anonymousBubbles.push(
       makeAnonymousBubble(
-        {type:"free",id:"free-"+i,key:"free-"+i},
-        true
+        {type:"free",id:"free-"+i,key:"free-"+i},true
       )
     );
   }
@@ -3311,10 +3024,9 @@ function buildAnonymousBubbles(){
   anonymousCollectionKey=anonymousSignature();
 }
 
-// ANONYMOUS FLOATING MOVEMENT
+// Anonymous floating movement
 
 function updateAnonymousBubbles(){
-
   if(anonymousSignature()!==anonymousCollectionKey){
     updateAnonymousMediaQueue();
   }
@@ -3332,9 +3044,7 @@ function updateAnonymousBubbles(){
     bubble.rotation+=bubble.rotationSpeed;
 
     bubble.x=constrain(
-      bubble.x,
-      bubble.size/2,
-      width-bubble.size/2
+      bubble.x,bubble.size/2,width-bubble.size/2
     );
 
     if(bubble.y+bubble.size/2<150){
@@ -3342,15 +3052,12 @@ function updateAnonymousBubbles(){
       let content;
 
       if(bubble.type==="free"){
-
         content={
           type:"free",
           id:bubble.id,
           key:bubble.key
         };
-
       }else{
-
         content=nextAnonymousMedia(bubble);
       }
 
@@ -3359,10 +3066,7 @@ function updateAnonymousBubbles(){
   }
 }
 
-// ANONYMOUS MYSTERY BUBBLE
-
 function drawAnonymousMediaBubble(bubble){
-
   push();
   noStroke();
   fill(12,16,24,195);
@@ -3380,10 +3084,9 @@ function drawAnonymousMediaBubble(bubble){
   pop();
 }
 
-// ANONYMOUS DISCOVERY SCREEN
+// Anonymous discovery screen
 
 function drawAnonymousDiscovery(){
-
   if(!anonymousBubbles.length){
     buildAnonymousBubbles();
   }
@@ -3413,54 +3116,41 @@ function drawAnonymousDiscovery(){
   fill(WHITE);
   textAlign(CENTER,CENTER);
   textSize(25);
-
   text("pop a bubble",width/2,119);
 
   fill(MUTED);
   textSize(11);
-
   text(
     "Discover something within the collection.",
-    width/2,
-    140
+    width/2,140
   );
 
   noStroke();
   fill(MUTED);
   textAlign(CENTER,CENTER);
   textSize(10);
-
   text(
     worldwideArtworks().length+" artworks in this collection",
-    width/2,
-    height-24
+    width/2,height-24
   );
 }
 
-// ANONYMOUS BUBBLE POP COUNTER
+// Anonymous pop counter
 
 function incrementAnonymousPopCount(){
-
-  if(!window.shareConnected){
-    return;
-  }
+  if(!window.shareConnected){return;}
 
   const state=getWorldwideState();
 
-  if(!state){
-    return;
-  }
+  if(!state){return;}
 
   state.bubblePopCount=(Number(state.bubblePopCount)||0)+1;
 }
 
-// ANONYMOUS BUBBLE POPPING
+// Anonymous pop animation
 
 function beginAnonymousPop(bubble){
-
-  if(anonymousPop||!window.shareConnected){
-    return;
-  }
+  if(anonymousPop||!window.shareConnected){return;}
 
   anonymousPop={
     bubble,
@@ -3474,17 +3164,12 @@ function beginAnonymousPop(bubble){
 }
 
 function drawAnonymousPop(){
-
-  if(!anonymousPop){
-    return;
-  }
+  if(!anonymousPop){return;}
 
   const animation=anonymousPop;
 
   const progress=constrain(
-    (millis()-animation.startTime)/ANONYMOUS_POP_DURATION,
-    0,
-    1
+    (millis()-animation.startTime)/ANONYMOUS_POP_DURATION,0,1
   );
 
   const alpha=255*(1-progress);
@@ -3500,23 +3185,14 @@ function drawAnonymousPop(){
   );
 
   const colours=[
-    "#62D6CE",
-    "#B69BFF",
-    "#FF9CCB",
-    "#287BFF",
-    "#FFE66D"
+    "#62D6CE","#B69BFF","#FF9CCB",
+    "#287BFF","#FFE66D"
   ];
 
   for(let i=0;i<10;i++){
-
     const angle=i*36;
-
-    const distance=
-      animation.size*(0.28+progress*0.65);
-
-    const dropletColour=color(
-      colours[i%colours.length]
-    );
+    const distance=animation.size*(0.28+progress*0.65);
+    const dropletColour=color(colours[i%colours.length]);
 
     dropletColour.setAlpha(alpha);
 
@@ -3543,49 +3219,38 @@ function drawAnonymousPop(){
       let replacement;
 
       if(bubble.type==="free"){
-
         replacement={
           type:"free",
           id:bubble.id,
           key:bubble.key
         };
-
       }else{
-
         replacement=nextAnonymousMedia(bubble);
       }
 
-      anonymousBubbles[index]=
-        makeAnonymousBubble(replacement,false);
+      anonymousBubbles[index]=makeAnonymousBubble(replacement,false);
     }
 
     if(bubble.type==="artwork"||bubble.type==="response"){
-
       worldwideOpenArtwork(bubble.id);
-
       return;
     }
 
     if(bubble.type==="prompt"){
-
       worldwideOpenPrompt(bubble.text);
-
       return;
     }
 
     if(bubble.type==="free"){
-
       worldwideOpenFreeBubble();
-
       return;
     }
   }
 }
 
-// ANONYMOUS PROMPT TEXT
+// Prompt text
 
 function drawPromptInsideBubble(promptText){
-
   noStroke();
   fill(WHITE);
   textAlign(CENTER,CENTER);
@@ -3601,9 +3266,7 @@ function drawPromptInsideBubble(promptText){
 }
 
 function drawPromptAboveArtwork(promptText){
-
-  const canvasTop=
-    canvasArea.y-canvasArea.radius;
+  const canvasTop=canvasArea.y-canvasArea.radius;
 
   noStroke();
   fill(WHITE);
@@ -3614,17 +3277,13 @@ function drawPromptAboveArtwork(promptText){
 
   text(
     promptText,
-    24,
-    promptY-14,
-    width-48,
-    28
+    24,promptY-14,width-48,28
   );
 }
 
-// ANONYMOUS REVEAL SCREEN
+// Anonymous reveal screen
 
 function drawAnonymousReveal(){
-
   const isPrompt=worldwidePage==="prompt";
   const isFree=worldwidePage==="free";
   const isResponse=worldwidePage==="response";
@@ -3632,22 +3291,18 @@ function drawAnonymousReveal(){
   const artwork=worldwideArtwork(worldwideSelected);
 
   if(!isPrompt&&!isFree&&!artwork){
-
     anonymousDiscover();
-
     return;
   }
 
   drawAnonymousHeader("Anonymous");
-
   drawCircleBackground();
 
   drawRainbowRing(
     canvasArea.x,
     canvasArea.y,
     canvasArea.diameter,
-    210,
-    2
+    210,2
   );
 
   if(isPrompt||isFree){
@@ -3656,11 +3311,9 @@ function drawAnonymousReveal(){
 
   }else{
 
-    worldwideTools.zoomLevel=
-      Number(artwork.zoomLevel)||MAX_ZOOM;
+    worldwideTools.zoomLevel=Number(artwork.zoomLevel)||MAX_ZOOM;
 
     for(const strokeData of artwork.strokes){
-
       drawStroke(strokeData);
     }
 
@@ -3674,19 +3327,13 @@ function drawAnonymousReveal(){
       fill(MUTED);
       textAlign(CENTER,CENTER);
       textSize(12);
-
-      text(
-        "Version "+artwork.version,
-        width/2,
-        118
-      );
+      text("Version "+artwork.version,width/2,118);
     }
   }
 
   if(isResponse){
 
-    const bottomOfArtwork=
-      canvasArea.y+canvasArea.radius;
+    const bottomOfArtwork=canvasArea.y+canvasArea.radius;
 
     const instructionY=min(
       height-150,
@@ -3702,8 +3349,7 @@ function drawAnonymousReveal(){
       window.sensorsEnabled?
         "shake to create your own":
         "create your own",
-      width/2,
-      instructionY
+      width/2,instructionY
     );
 
     fill(MUTED);
@@ -3711,8 +3357,7 @@ function drawAnonymousReveal(){
 
     text(
       "A different interpretation of the same prompt.",
-      width/2,
-      instructionY+25
+      width/2,instructionY+25
     );
 
     if(window.sensorsEnabled){
@@ -3720,8 +3365,7 @@ function drawAnonymousReveal(){
       setAnonymousButtons("single");
 
       drawSecondaryButton(
-        anonymousPrimaryButton,
-        "PASS"
+        anonymousPrimaryButton,"PASS"
       );
 
     }else{
@@ -3729,13 +3373,11 @@ function drawAnonymousReveal(){
       setAnonymousButtons("double");
 
       drawButton(
-        anonymousPrimaryButton,
-        "CREATE YOUR OWN"
+        anonymousPrimaryButton,"CREATE YOUR OWN"
       );
 
       drawSecondaryButton(
-        anonymousSecondaryButton,
-        "PASS"
+        anonymousSecondaryButton,"PASS"
       );
     }
 
@@ -3752,21 +3394,18 @@ function drawAnonymousReveal(){
   if(contributed){
 
     drawSecondaryButton(
-      anonymousPrimaryButton,
-      "ALREADY CONTRIBUTED"
+      anonymousPrimaryButton,"ALREADY CONTRIBUTED"
     );
 
   }else{
 
     drawButton(
-      anonymousPrimaryButton,
-      "CONTRIBUTE"
+      anonymousPrimaryButton,"CONTRIBUTE"
     );
   }
 
   drawSecondaryButton(
-    anonymousSecondaryButton,
-    "PASS"
+    anonymousSecondaryButton,"PASS"
   );
 
   noStroke();
@@ -3777,34 +3416,27 @@ function drawAnonymousReveal(){
   let instruction="Become part of this artwork.";
 
   if(isPrompt){
-
     instruction="Create your own interpretation.";
   }
 
   if(isFree){
-
     instruction="Start something new.";
   }
 
   if(contributed){
-
     instruction="You have already added to this artwork.";
   }
 
   text(
     worldwideMessage||instruction,
-    width/2,
-    height-23
+    width/2,height-23
   );
 }
 
-// ANONYMOUS START DRAWING
+// Anonymous start drawing
 
 function worldwideStartDrawing(){
-
-  if(!window.shareConnected){
-    return;
-  }
+  if(!window.shareConnected){return;}
 
   anonymousDrawingReturnPage=worldwidePage;
 
@@ -3825,14 +3457,11 @@ function worldwideStartDrawing(){
     artwork=worldwideArtwork(worldwideSelected);
 
     if(!artwork){
-
       worldwideMessage="This artwork is unavailable.";
-
       return;
     }
 
     if(isPromptResponse(artwork)){
-
       return;
     }
   }
@@ -3853,8 +3482,6 @@ function worldwideStartDrawing(){
   worldwidePage="draw";
   worldwideMessage="";
 }
-
-// BEGIN ANONYMOUS CONTRIBUTION
 
 function beginAnonymousContribution(){
 
@@ -3878,14 +3505,8 @@ function beginAnonymousContribution(){
   worldwideStartDrawing();
 }
 
-// BEGIN INDEPENDENT PROMPT RESPONSE
-
 function beginIndependentResponse(){
-
-  if(
-    worldwidePage!=="response"||
-    !window.shareConnected
-  ){
+  if(worldwidePage!=="response"||!window.shareConnected){
     return;
   }
 
@@ -3901,23 +3522,17 @@ function beginIndependentResponse(){
   worldwideStartDrawing();
 }
 
-// ANONYMOUS DRAWING SCREEN
+// Anonymous drawing screen
 
 function drawAnonymousDrawing(){
-
-  const responding=
-    anonymousPurpose==="prompt-response";
-
-  const freeDrawing=
-    anonymousPurpose==="free";
+  const responding=anonymousPurpose==="prompt-response";
+  const freeDrawing=anonymousPurpose==="free";
 
   drawAnonymousHeader("Anonymous");
   drawCircleBackground();
 
   if(worldwideBase&&Array.isArray(worldwideBase.strokes)){
-
     for(const strokeData of worldwideBase.strokes){
-
       drawStroke(strokeData);
     }
   }
@@ -3925,12 +3540,10 @@ function drawAnonymousDrawing(){
   drawLocalArtwork();
 
   if(eraserMode&&!tiltTutorialOpen){
-
     drawEraserCursor();
   }
 
   if(responding){
-
     drawPromptAboveArtwork(worldwidePrompt);
   }
 
@@ -3963,58 +3576,43 @@ function drawAnonymousDrawing(){
   let instruction="Add your own marks to the artwork.";
 
   if(responding){
-
     instruction="Draw your own interpretation.";
   }
 
   if(freeDrawing){
-
     instruction="Draw anything you'd like.";
   }
 
   if(eraserMode){
-
     instruction="Erase your own unsaved marks.";
   }
 
   if(worldwideMessage){
-
     instruction=worldwideMessage;
   }
 
   text(instruction,width/2,height-22);
-}
-
-// ANONYMOUS SAVE
+}// Anonymous save
 
 function worldwideFinish(){
-
-  if(tiltTutorialOpen){
-    return;
-  }
+  if(tiltTutorialOpen){return;}
 
   if(!window.shareConnected){
-
     worldwideMessage="Reconnect before finishing.";
-
     return;
   }
 
   const state=getWorldwideState();
 
   if(!state){
-
     worldwideMessage="Collection unavailable.";
-
     return;
   }
 
   mouseReleased();
 
   if(!localStrokes.length){
-
     worldwideMessage="Add something before finishing.";
-
     return;
   }
 
@@ -4028,9 +3626,7 @@ function worldwideFinish(){
   if(purpose==="contribution"){
 
     if(worldwideVisited.has(worldwideSelected)){
-
       worldwideMessage="You have already contributed.";
-
       return;
     }
 
@@ -4039,26 +3635,21 @@ function worldwideFinish(){
     );
 
     if(index===-1){
-
       worldwideMessage="Artwork unavailable.";
-
       return;
     }
 
     const artwork=collection[index];
 
     if(isPromptResponse(artwork)){
-
       worldwideMessage="Create your own interpretation instead.";
-
       return;
     }
 
     const previousVersion=Number(artwork.version)||1;
 
     const history=Array.isArray(artwork.versions)?
-      cloneData(artwork.versions):
-      [];
+      cloneData(artwork.versions):[];
 
     if(
       !history.some(
@@ -4126,7 +3717,6 @@ function worldwideFinish(){
     };
 
     collection.push(artwork);
-
     state.artworks=collection;
 
     savedArtworkId=id;
@@ -4164,7 +3754,6 @@ function worldwideFinish(){
     };
 
     collection.push(artwork);
-
     state.artworks=collection;
 
     worldwideVisited.add(id);
@@ -4224,8 +3813,7 @@ function worldwideFinish(){
         const slot=mediaSlots.reduce(
           (lowest,current)=>
             current.bubble.y>lowest.bubble.y?
-              current:
-              lowest
+              current:lowest
         );
 
         const original=slot.bubble;
@@ -4244,24 +3832,19 @@ function worldwideFinish(){
       id:artwork.id,
       version:artwork.version,
       kind:isPromptResponse(artwork)?
-        "prompt-response":
-        "collaborative",
+        "prompt-response":"collaborative",
       prompt:artwork.prompt||""
     }))
   );
 }
 
-// ANONYMOUS COMPLETION SCREEN
+// Anonymous completion screen
 
 function drawAnonymousThankYou(){
 
   drawAnonymousHeader("Anonymous");
 
-  const diameter=min(
-    width-90,
-    height*0.34,
-    300
-  );
+  const diameter=min(width-90,height*0.34,300);
 
   const centerX=width/2;
   const centerY=height*0.43;
@@ -4269,27 +3852,17 @@ function drawAnonymousThankYou(){
   noStroke();
   fill(PAPER);
 
-  circle(
-    centerX,
-    centerY,
-    diameter
-  );
+  circle(centerX,centerY,diameter);
 
   drawRainbowRing(
-    centerX,
-    centerY,
-    diameter,
-    230,
-    2.5
+    centerX,centerY,diameter,230,2.5
   );
 
   noStroke();
   fill(WHITE);
   textAlign(CENTER,CENTER);
 
-  textSize(
-    min(19,diameter*0.077)
-  );
+  textSize(min(19,diameter*0.077));
 
   text(
     worldwideMessage||"Thank you for\nyour contribution.",
@@ -4307,14 +3880,12 @@ function drawAnonymousThankYou(){
   );
 }
 
-// ANONYMOUS MAIN DRAW LOOP
+// Anonymous main draw loop
 
 function drawAnonymous(){
 
   if(worldwidePage==="loading"){
-
     drawAnonymousLoading();
-
     return;
   }
 
@@ -4329,17 +3900,14 @@ function drawAnonymous(){
 
     text(
       "Reconnecting to the collection...",
-      width/2,
-      height/2
+      width/2,height/2
     );
 
     return;
   }
 
   if(worldwidePage==="discover"){
-
     drawAnonymousDiscovery();
-
     return;
   }
 
@@ -4351,34 +3919,27 @@ function drawAnonymous(){
   ){
 
     drawAnonymousReveal();
-
     return;
   }
 
   if(worldwidePage==="draw"){
-
     drawAnonymousDrawing();
-
     return;
   }
 
   if(worldwidePage==="thanks"){
-
     drawAnonymousThankYou();
-
     return;
   }
 
   anonymousDiscover();
 }
 
-// ANONYMOUS CANCEL
+// Anonymous cancel
 
 function cancelAnonymousDrawing(){
 
-  if(tiltTutorialOpen){
-    return;
-  }
+  if(tiltTutorialOpen){return;}
 
   if(
     (localStrokes.length||currentStroke)&&
@@ -4407,11 +3968,8 @@ function cancelAnonymousDrawing(){
   if(returnPage==="view"||returnPage==="response"){
 
     if(previousArtwork){
-
       worldwideOpenArtwork(previousArtwork);
-
     }else{
-
       anonymousDiscover();
     }
 
@@ -4419,30 +3977,25 @@ function cancelAnonymousDrawing(){
   }
 
   if(returnPage==="free"){
-
     worldwideOpenFreeBubble();
-
     return;
   }
 
   if(returnPage==="prompt"){
-
     worldwideOpenPrompt(worldwidePrompt);
-
     return;
   }
 
   anonymousDiscover();
 }
 
-// ANONYMOUS INPUT
+// Anonymous input
 
 function anonymousPress(x,y){
 
   if(tiltTutorialOpen){
 
     handleTiltTutorialPress(x,y);
-
     return;
   }
 
@@ -4457,26 +4010,20 @@ function anonymousPress(x,y){
     }
 
     resetAnonymousDrawing();
-
     returnToModes();
 
     return;
   }
 
   if(!window.shareConnected){
-
     return;
   }
 
   if(worldwidePage==="discover"){
 
-    if(anonymousPop){
-
-      return;
-    }
+    if(anonymousPop){return;}
 
     if(y<150||y>height-35){
-
       return;
     }
 
@@ -4488,8 +4035,8 @@ function anonymousPress(x,y){
         dist(x,y,bubble.x,bubble.y)<=
         bubble.size/2+5
       ){
-        beginAnonymousPop(bubble);
 
+        beginAnonymousPop(bubble);
         return;
       }
     }
@@ -4504,16 +4051,12 @@ function anonymousPress(x,y){
   ){
 
     if(insideButton(x,y,anonymousPrimaryButton)){
-
       beginAnonymousContribution();
-
       return;
     }
 
     if(insideButton(x,y,anonymousSecondaryButton)){
-
       anonymousDiscover();
-
       return;
     }
 
@@ -4525,7 +4068,6 @@ function anonymousPress(x,y){
     if(window.sensorsEnabled){
 
       if(insideButton(x,y,anonymousPrimaryButton)){
-
         anonymousDiscover();
       }
 
@@ -4533,16 +4075,12 @@ function anonymousPress(x,y){
     }
 
     if(insideButton(x,y,anonymousPrimaryButton)){
-
       beginIndependentResponse();
-
       return;
     }
 
     if(insideButton(x,y,anonymousSecondaryButton)){
-
       anonymousDiscover();
-
       return;
     }
 
@@ -4552,30 +4090,23 @@ function anonymousPress(x,y){
   if(worldwidePage==="draw"){
 
     if(handleToolControlPress(x,y)){
-
       return;
     }
 
     if(insideButton(x,y,rightButton)){
-
       worldwideFinish();
-
       return;
     }
 
     if(insideButton(x,y,leftButton)){
-
       cancelAnonymousDrawing();
-
       return;
     }
 
     if(insideDrawingCircle(x,y)){
 
       if(eraserMode){
-
         eraseLocalStrokesAt(x,y);
-
         return;
       }
 
@@ -4596,47 +4127,44 @@ function anonymousPress(x,y){
   if(worldwidePage==="thanks"){
 
     if(insideButton(x,y,anonymousPrimaryButton)){
-
       anonymousDiscover();
-
       return;
     }
   }
 }
 
 // COLLECTIVE INPUT
+// All Collective turn actions are now requests
+// validated against the host-confirmed turn state.
 
 function collectivePress(x,y){
 
   if(tiltTutorialOpen){
-
     handleTiltTutorialPress(x,y);
-
     return;
   }
 
   const wasDrawing=drawingMode;
-  const wasClaiming=!!collectiveClaimId&&!drawingMode;
 
   updateCollectiveDrawingLock();
 
-  if(wasDrawing&&!drawingMode){
-
-    return;
-  }
-
-  if(wasClaiming&&drawingMode){
-
+  if(wasDrawing!==drawingMode){
     return;
   }
 
   if(activeVersionPreview){
 
     if(!window.sensorsEnabled){
-
       popVersionPreview();
     }
 
+    return;
+  }
+
+  // Avoid duplicate actions while awaiting
+  // confirmation of a submitted request.
+
+  if(bpPending){
     return;
   }
 
@@ -4650,25 +4178,49 @@ function collectivePress(x,y){
     return;
   }
 
-  // Local tools remain available
-  // even when another participant is drawing.
+  // Waiting participants retain their local tools.
 
   if(handleToolControlPress(x,y)){
-
     return;
   }
 
   if(!drawingMode&&insideButton(x,y,modeButton)){
-
     returnToModes();
-
     return;
   }
 
   if(!window.shareConnected){
+    return;
+  }
+
+  // Buttons take priority over drifting bubbles.
+
+  if(insideButton(x,y,leftButton)){
+
+    if(getTurnSystem()?.phase==="lobby"){
+
+      requestCollectiveAction("volunteer");
+
+    }else if(!drawingMode){
+
+      startTurn();
+    }
 
     return;
   }
+
+  if(insideButton(x,y,rightButton)){
+
+    if(drawingMode){
+      finishTurn();
+    }else{
+      passTurn();
+    }
+
+    return;
+  }
+
+  // Existing waiting and version bubble interactions.
 
   if(!drawingMode){
 
@@ -4680,8 +4232,8 @@ function collectivePress(x,y){
         dist(x,y,b.x,b.y)<
         b.size/2+12
       ){
-        openVersionPreview(b);
 
+        openVersionPreview(b);
         return;
       }
     }
@@ -4690,54 +4242,19 @@ function collectivePress(x,y){
 
       const b=waitingBubbles[i];
 
-      if(b.popping){
-
-        continue;
-      }
-
       if(
-        dist(x,y,b.x,b.y)<
-        b.size/2+12
+        !b.popping&&
+        dist(x,y,b.x,b.y)<b.size/2+12
       ){
-        popWaitingBubble(b);
 
+        popWaitingBubble(b);
         return;
       }
     }
   }
 
-  if(insideButton(x,y,leftButton)){
-
-    if(
-      !drawingMode&&
-      !collectiveClaimId&&
-      !getCollectiveDrawingLock()
-    ){
-      startTurn();
-    }
-
-    return;
-  }
-
-  if(insideButton(x,y,rightButton)){
-
-    if(drawingMode){
-
-      if(ownsCollectiveDrawingLock()){
-
-        finishTurn();
-      }
-
-    }else if(
-      !collectiveClaimId&&
-      !getCollectiveDrawingLock()
-    ){
-
-      passTurn();
-    }
-
-    return;
-  }
+  // Only the current drawing participant may
+  // begin new strokes.
 
   if(
     drawingMode&&
@@ -4748,7 +4265,6 @@ function collectivePress(x,y){
     if(eraserMode){
 
       eraseLocalStrokesAt(x,y);
-
       return;
     }
 
@@ -4768,57 +4284,35 @@ function collectivePress(x,y){
 
 function mousePressed(){
 
-  // The tutorial receives input before any
-  // drawing, navigation or turn interaction.
-
   if(tiltTutorialOpen){
 
     handleTiltTutorialPress(mouseX,mouseY);
-
     return;
   }
 
-  // Prevent the GOT IT tap from passing
-  // through into the underlying experience.
-
   if(millis()<tiltTutorialInputBlockedUntil){
-
     return;
   }
 
   if(activeMode==="menu"){
 
-    handleModeSelection(
-      mouseX,
-      mouseY
-    );
-
+    handleModeSelection(mouseX,mouseY);
     return;
   }
 
   if(activeMode==="worldwide"){
 
-    anonymousPress(
-      mouseX,
-      mouseY
-    );
-
+    anonymousPress(mouseX,mouseY);
     return;
   }
 
   if(activeMode==="group"){
 
-    collectivePress(
-      mouseX,
-      mouseY
-    );
+    collectivePress(mouseX,mouseY);
   }
 }
 
 function mouseDragged(){
-
-  // Prevent drawing and erasing while the
-  // tutorial is displayed or being dismissed.
 
   if(
     tiltTutorialOpen||
@@ -4832,18 +4326,20 @@ function mouseDragged(){
     !drawingMode||
     activeVersionPreview
   ){
-
     return;
   }
+
+  // Prevent drawing after submission, disconnection
+  // or loss of the assigned Collective turn.
 
   if(
     activeMode==="group"&&
     (
+      bpPending||
       !window.shareConnected||
       !ownsCollectiveDrawingLock()
     )
   ){
-
     return;
   }
 
@@ -4851,31 +4347,22 @@ function mouseDragged(){
     activeMode==="worldwide"&&
     worldwidePage!=="draw"
   ){
-
     return;
   }
 
   if(!insideDrawingCircle(mouseX,mouseY)){
-
     return;
   }
 
   if(eraserMode){
 
-    eraseLocalStrokesAt(
-      mouseX,
-      mouseY
-    );
-
+    eraseLocalStrokesAt(mouseX,mouseY);
     return;
   }
 
   if(currentStroke){
 
-    addDrawingPoint(
-      mouseX,
-      mouseY
-    );
+    addDrawingPoint(mouseX,mouseY);
   }
 }
 
@@ -4892,15 +4379,14 @@ function mouseReleased(){
   }
 }
 
-// DRAWING COORDINATES
+// Drawing coordinates
 
 function insideDrawingCircle(x,y){
 
   return(
     canvasArea&&
     dist(
-      x,
-      y,
+      x,y,
       canvasArea.x,
       canvasArea.y
     )<=canvasArea.radius
@@ -4925,14 +4411,12 @@ function addDrawingPoint(x,y){
     !currentStroke||
     !canvasArea
   ){
-
     return;
   }
 
   const zoom=constrain(
     Number(getActiveToolSettings().zoomLevel)||MAX_ZOOM,
-    MIN_ZOOM,
-    MAX_ZOOM
+    MIN_ZOOM,MAX_ZOOM
   );
 
   const baseDiameter=canvasArea.baseDiameter;
@@ -4949,19 +4433,15 @@ function addDrawingPoint(x,y){
   });
 }
 
-// WINDOW RESIZE
+// Window resize
 
 function windowResized(){
 
-  resizeCanvas(
-    windowWidth,
-    windowHeight
-  );
+  resizeCanvas(windowWidth,windowHeight);
 
   updateLayout();
 
   if(activeMode==="group"){
-
     createWaitingBubbles();
   }
 
@@ -4969,12 +4449,9 @@ function windowResized(){
   anonymousBubbles=[];
   anonymousPop=null;
 
-  // The tutorial's position is recalculated
-  // on the next frame if it remains open.
-
   tiltTutorialButton=null;
 }
 
 // ==================================================
-// END OF BUBBLE POP BUILD 1.4
+// END OF BUBBLE POP BUILD 1.5
 // ==================================================
